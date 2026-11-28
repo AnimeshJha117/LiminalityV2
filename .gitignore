@@ -1,0 +1,56 @@
+# .NET build output
+bin/
+obj/
+[Bb]uild/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+artifacts/
+
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+
+# JetBrains Rider
+.idea/
+*.DotSettings.user
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Identity and private keys
+*.key
+*.pem
+identity.key
+identity.dat
+
+# Received files and local app data
+/ReceivedFiles/
+/AppData/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+secrets.json
+appsettings.Local.json
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+desktop.ini
