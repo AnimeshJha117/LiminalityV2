@@ -10,4 +10,8 @@
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\LiminalityV2.Core\LiminalityV2.Core.csproj" />
+  </ItemGroup>
+
 </Project>
