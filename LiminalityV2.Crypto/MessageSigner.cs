@@ -11,7 +11,7 @@ public static class MessageSigner
             sender.UserId,
             recipientId,
             sequence,
-            DateTimeOffset.UtcNow,
+            DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()),
             text,
             Array.Empty<byte>());
 

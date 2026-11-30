@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LiminalityV2.Crypto.Tests",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LiminalityV2.Storage", "LiminalityV2.Storage\LiminalityV2.Storage.csproj", "{90789CBF-9222-46F5-9BF9-0893EA26726D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LiminalityV2.Storage.Tests", "LiminalityV2.Storage.Tests\LiminalityV2.Storage.Tests.csproj", "{A3525D7D-874D-4803-9E7D-7992DDA571AE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -83,6 +85,18 @@ Global
 		{90789CBF-9222-46F5-9BF9-0893EA26726D}.Release|x64.Build.0 = Release|Any CPU
 		{90789CBF-9222-46F5-9BF9-0893EA26726D}.Release|x86.ActiveCfg = Release|Any CPU
 		{90789CBF-9222-46F5-9BF9-0893EA26726D}.Release|x86.Build.0 = Release|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Debug|x64.Build.0 = Debug|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Debug|x86.Build.0 = Debug|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Release|x64.ActiveCfg = Release|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Release|x64.Build.0 = Release|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Release|x86.ActiveCfg = Release|Any CPU
+		{A3525D7D-874D-4803-9E7D-7992DDA571AE}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

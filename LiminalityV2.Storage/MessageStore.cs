@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LiminalityV2.Storage;
 
-public sealed class MessageStore
+public sealed class MessageStore : IOutboxStore
 {
     private readonly string _connectionString;
 
@@ -34,7 +34,7 @@ public sealed class MessageStore
         command.ExecuteNonQuery();
     }
 
-    // Returns false if the message was already stored (duplicate).
+    // Returns false if the message was already stored.
     public bool Add(Message message, DeliveryStatus status)
     {
         using var connection = Open();
@@ -87,6 +87,55 @@ public sealed class MessageStore
         return messages;
     }
 
+    // Messages we sent that the peer has not acknowledged yet.
+    public List<Message> GetUnacknowledged(string senderId, string recipientId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+                              SELECT Id, SenderId, RecipientId, Sequence, SentAt, Text, Signature
+                              FROM Messages
+                              WHERE SenderId = $sender
+                                AND RecipientId = $recipient
+                                AND DeliveryStatus < $delivered
+                              ORDER BY Sequence;
+                              """;
+        command.Parameters.AddWithValue("$sender", senderId);
+        command.Parameters.AddWithValue("$recipient", recipientId);
+        command.Parameters.AddWithValue("$delivered", (int)DeliveryStatus.Delivered);
+
+        var messages = new List<Message>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            messages.Add(new Message(
+                Guid.Parse(reader.GetString(0)),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetInt64(3),
+                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(4)),
+                reader.GetString(5),
+                (byte[])reader.GetValue(6)));
+        }
+        
+        return messages;
+    }
+    
+    public bool SetStatus(Guid id, DeliveryStatus status)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+                              UPDATE Messages
+                              SET DeliveryStatus = $status
+                              WHERE Id = $id AND DeliveryStatus < $status;
+                              """;
+        command.Parameters.AddWithValue("$id", id.ToString());
+        command.Parameters.AddWithValue("$status", (int)status);
+
+        return command.ExecuteNonQuery() == 1;
+    }
+    
     private SqliteConnection Open()
     {
         var connection = new SqliteConnection(_connectionString);
