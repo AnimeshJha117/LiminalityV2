@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LiminalityV2.Storage;
 
-public sealed class MessageStore : IOutboxStore
+public sealed class MessageStore : IOutboxStore, IMessageInbox
 {
     private readonly string _connectionString;
 
@@ -134,6 +134,16 @@ public sealed class MessageStore : IOutboxStore
         command.Parameters.AddWithValue("$status", (int)status);
 
         return command.ExecuteNonQuery() == 1;
+    }
+    
+    public bool Contains(Guid id)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM Messages WHERE Id = $id LIMIT 1;";
+        command.Parameters.AddWithValue("$id", id.ToString());
+
+        return command.ExecuteScalar() is not null;
     }
     
     private SqliteConnection Open()
