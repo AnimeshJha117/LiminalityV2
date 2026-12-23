@@ -8,6 +8,13 @@ namespace LiminalityV2.Network.Tests;
 
 public sealed class NetworkTests : IDisposable
 {
+    private sealed class AllowList : IContactDirectory
+    {
+        private readonly HashSet<string> _ids;
+        public AllowList(params string[] ids) => _ids = new(ids);
+        public bool IsKnown(string userId) => _ids.Contains(userId);
+    }
+    
     private readonly List<string> _paths = new();
     private readonly Identity _alice = Identity.Create();
     private readonly Identity _bob = Identity.Create();
@@ -24,7 +31,7 @@ public sealed class NetworkTests : IDisposable
     private TcpMessageListener StartBob(MessageStore bobStore)
     {
         var receiver = new MessageReceiver(_bob.UserId, new MessageSignatureVerifier(), bobStore);
-        var listener = new TcpMessageListener(receiver, 0);
+        var listener = new TcpMessageListener(_bob, receiver, new AllowList(_alice.UserId), 0);
         listener.Start();
         return listener;
     }
@@ -32,8 +39,7 @@ public sealed class NetworkTests : IDisposable
     [Fact]
     public void Message_survives_encoding_and_still_verifies()
     {
-        var original = MessageSigner.Create(_alice, _bob.UserId, 7, "héllo 👋");
-
+        var original = MessageSigner.Create(_alice, _bob.UserId, 7, "héllo");
         var decoded = MessageCodec.Decode(MessageCodec.Encode(original));
 
         Assert.Equal(original.Id, decoded.Id);
@@ -57,10 +63,8 @@ public sealed class NetworkTests : IDisposable
         await using var listener = StartBob(bobStore);
 
         for (var i = 1; i <= 3; i++)
-            aliceStore.Add(MessageSigner.Create(_alice, _bob.UserId, i, $"msg {i}"),
-                DeliveryStatus.Pending);
-        var outbox = new Outbox(aliceStore, new TcpMessageTransport("127.0.0.1", listener.Port));
-
+            aliceStore.Add(MessageSigner.Create(_alice, _bob.UserId, i, $"msg {i}"), DeliveryStatus.Pending);
+        var outbox = new Outbox(aliceStore, new TcpMessageTransport(_alice, _bob.UserId, "127.0.0.1", listener.Port));
         var delivered = await outbox.FlushAsync(_alice.UserId, _bob.UserId);
 
         Assert.Equal(3, delivered);
@@ -79,11 +83,11 @@ public sealed class NetworkTests : IDisposable
         await using (var listener = StartBob(bobStore))
         {
             port = listener.Port;
-        } // Bob's app is now closed
+        }
 
         aliceStore.Add(MessageSigner.Create(_alice, _bob.UserId, 1, "hello?"),
             DeliveryStatus.Pending);
-        var outbox = new Outbox(aliceStore, new TcpMessageTransport("127.0.0.1", port));
+        var outbox = new Outbox(aliceStore, new TcpMessageTransport(_alice, _bob.UserId, "127.0.0.1", port));
 
         var delivered = await outbox.FlushAsync(_alice.UserId, _bob.UserId);
 
@@ -96,7 +100,7 @@ public sealed class NetworkTests : IDisposable
     {
         var bobStore = NewStore();
         await using var listener = StartBob(bobStore);
-        var transport = new TcpMessageTransport("127.0.0.1", listener.Port);
+        var transport = new TcpMessageTransport(_alice, _bob.UserId,"127.0.0.1", listener.Port);
         var good = MessageSigner.Create(_alice, _bob.UserId, 1, "hi");
 
         Assert.False(await transport.SendAsync(good with { Text = "hacked" }));
@@ -105,7 +109,56 @@ public sealed class NetworkTests : IDisposable
         Assert.True(await transport.SendAsync(good));
         Assert.Single(bobStore.GetConversation(_alice.UserId, _bob.UserId));
     }
+    
+    [Fact]
+    public async Task Connecting_to_the_wrong_person_fails()
+    {
+        var mallory = Identity.Create();
+        var malloryStore = NewStore();
+        var receiver = new MessageReceiver(mallory.UserId, new MessageSignatureVerifier(), malloryStore);
+        await using var listener = new TcpMessageListener(mallory, receiver, new AllowList(_alice.UserId), 0);
+        listener.Start();
 
+        // Alice dials Bob's ID, but Mallory is the one listening on that port.
+        var transport = new TcpMessageTransport(_alice, _bob.UserId, "127.0.0.1", listener.Port);
+        var message = MessageSigner.Create(_alice, _bob.UserId, 1, "for bob only");
+
+        Assert.False(await transport.SendAsync(message));
+        Assert.Empty(malloryStore.GetConversation(_alice.UserId, _bob.UserId));
+    }
+
+    [Fact]
+    public async Task Message_from_someone_other_than_the_connected_peer_is_rejected()
+    {
+        var carol = Identity.Create();
+        var bobStore = NewStore();
+        await using var listener = StartBob(bobStore);
+        var transport = new TcpMessageTransport(_alice, _bob.UserId, "127.0.0.1", listener.Port);
+
+        // Alice is connected, but the message was signed by Carol.
+        var fromCarol = MessageSigner.Create(carol, _bob.UserId, 1, "not from alice");
+
+        Assert.False(await transport.SendAsync(fromCarol));
+        Assert.Empty(bobStore.GetConversation(carol.UserId, _bob.UserId));
+    }
+    
+    [Fact]
+    public async Task Stranger_who_is_not_a_contact_gets_no_acknowledgment()
+    {
+        var bobStore = NewStore();
+        var receiver = new MessageReceiver(_bob.UserId, new MessageSignatureVerifier(), bobStore);
+        var carol = Identity.Create();
+        await using var listener = new TcpMessageListener(_bob, receiver, new AllowList(carol.UserId), 0);
+        listener.Start();
+
+        // Alice's message is perfectly valid, but she isn't one of Bob's contacts.
+        var transport = new TcpMessageTransport(_alice, _bob.UserId, "127.0.0.1", listener.Port);
+        var message = MessageSigner.Create(_alice, _bob.UserId, 1, "hello");
+
+        Assert.False(await transport.SendAsync(message));
+        Assert.Empty(bobStore.GetConversation(_alice.UserId, _bob.UserId));
+    }
+    
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

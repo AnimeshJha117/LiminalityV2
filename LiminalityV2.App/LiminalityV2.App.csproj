@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\LiminalityV2.Core\LiminalityV2.Core.csproj" />
+    <ProjectReference Include="..\LiminalityV2.Crypto\LiminalityV2.Crypto.csproj" />
+    <ProjectReference Include="..\LiminalityV2.Storage\LiminalityV2.Storage.csproj" />
+    <ProjectReference Include="..\LiminalityV2.Network\LiminalityV2.Network.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

@@ -146,6 +146,20 @@ public sealed class MessageStore : IOutboxStore, IMessageInbox
         return command.ExecuteScalar() is not null;
     }
     
+    public long GetLastSequence(string senderId, string recipientId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+                              SELECT COALESCE(MAX(Sequence), 0) FROM Messages
+                              WHERE SenderId = $sender AND RecipientId = $recipient;
+                              """;
+        command.Parameters.AddWithValue("$sender", senderId);
+        command.Parameters.AddWithValue("$recipient", recipientId);
+
+        return (long)command.ExecuteScalar()!;
+    }
+    
     private SqliteConnection Open()
     {
         var connection = new SqliteConnection(_connectionString);

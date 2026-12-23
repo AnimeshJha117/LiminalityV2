@@ -1,0 +1,160 @@
+﻿using System.Collections.Concurrent;
+using System.Net;
+using LiminalityV2.Core;
+using LiminalityV2.Crypto;
+using LiminalityV2.Network;
+using LiminalityV2.Storage;
+
+namespace LiminalityV2.App;
+
+public sealed class ChatService : IAsyncDisposable
+{
+    public const int MaxTextLength = 10_000;
+
+    private readonly Identity _identity;
+    private readonly MessageStore _messages;
+    private readonly ContactStore _contacts;
+    private readonly TcpMessageListener _listener;
+    private readonly TimeSpan _retryInterval;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new();
+    private readonly object _sendLock = new();
+    private Task? _retryLoop;
+    private bool _started;
+
+    // Raised on a background thread. The UI must switch to its own thread.
+    public event Action<Message>? MessageReceived;
+
+    public string UserId => _identity.UserId;
+    public int ListenPort => _listener.Port;
+
+    public ChatService(Identity identity, MessageStore messages, ContactStore contacts, int listenPort, IPAddress? bindAddress = null, TimeSpan? retryInterval = null)
+    {
+        _identity = identity;
+        _messages = messages;
+        _contacts = contacts;
+        _retryInterval = retryInterval ?? TimeSpan.FromSeconds(15);
+
+        var inbox = new NotifyingInbox(messages, OnReceived);
+        var receiver = new MessageReceiver(identity.UserId, new MessageSignatureVerifier(), inbox);
+        _listener = new TcpMessageListener(identity, receiver, contacts, listenPort, bindAddress);
+    }
+
+    public void Start()
+    {
+        if (_started) return;
+        _started = true;
+        _listener.Start();
+        _retryLoop = RetryLoopAsync(_cts.Token);
+    }
+
+    public bool AddContact(string userId, string displayName, string? host = null, int? port = null) =>
+        _contacts.Add(new Contact(userId, displayName, host, port, DateTimeOffset.UtcNow));
+
+    public List<Contact> GetContacts() => _contacts.GetAll();
+
+    public List<Message> GetConversation(string contactId) =>
+        _messages.GetConversation(_identity.UserId, contactId.ToLowerInvariant());
+
+    // Saves the message first, then tries to deliver in the background.
+    // Returns immediately, so the UI never freezes when the peer is offline.
+    public Message Send(string contactId, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            throw new ArgumentException("Message is empty.", nameof(text));
+        if (text.Length > MaxTextLength)
+            throw new ArgumentException($"Message is longer than {MaxTextLength} characters.", nameof(text));
+
+        var contact = _contacts.Get(contactId) ?? throw new InvalidOperationException("Unknown contact.");
+
+        Message message;
+        lock (_sendLock) // two sends at once must not get the same sequence number
+        {
+            var sequence = _messages.GetLastSequence(_identity.UserId, contact.UserId) + 1;
+            message = MessageSigner.Create(_identity, contact.UserId, sequence, text);
+            if (!_messages.Add(message, DeliveryStatus.Pending))
+                throw new InvalidOperationException("Message could not be saved.");
+        }
+
+        _ = FlushQuietlyAsync(contact.UserId, _cts.Token);
+        return message;
+    }
+
+    // Tries to deliver everything still queued for this contact. Returns how many arrived.
+    public async Task<int> FlushAsync(string contactId, CancellationToken ct = default)
+    {
+        var contact = _contacts.Get(contactId);
+        if (contact?.Host is null || contact.Port is null) return 0; // no address yet
+
+        var gate = _gates.GetOrAdd(contact.UserId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            var transport = new TcpMessageTransport(
+                _identity, contact.UserId, contact.Host, contact.Port.Value);
+            return await new Outbox(_messages, transport)
+                .FlushAsync(_identity.UserId, contact.UserId, ct);
+        }
+        finally
+        { gate.Release(); }
+    }
+
+    private async Task RetryLoopAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(_retryInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+                await Task.WhenAll(_contacts.GetAll().Select(c => FlushQuietlyAsync(c.UserId, ct)));
+        }
+        catch (OperationCanceledException)
+        { /*shutting down*/ }
+    }
+
+    private async Task FlushQuietlyAsync(string contactId, CancellationToken ct)
+    {
+        try
+        {
+            await FlushAsync(contactId, ct);
+        }
+        catch (Exception)
+        {
+            // The message stays queued and the retry loop will try again.
+        }
+    }
+
+    private void OnReceived(Message message)
+    {
+        try { MessageReceived?.Invoke(message); }
+        catch (Exception) { /* a faulty UI handler must not break receiving */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _cts.Cancel();
+        await _listener.DisposeAsync();
+        if (_retryLoop is not null) await _retryLoop;
+        _cts.Dispose();
+    }
+    
+    private sealed class NotifyingInbox : IMessageInbox
+    {
+        private readonly IMessageInbox _inner;
+        private readonly Action<Message> _onAdded;
+
+        public NotifyingInbox(IMessageInbox inner, Action<Message> onAdded)
+        {
+            _inner = inner;
+            _onAdded = onAdded;
+        }
+
+        public bool Contains(Guid id) => _inner.Contains(id);
+
+        public bool Add(Message message, DeliveryStatus status)
+        {
+            var added = _inner.Add(message, status);
+            if (added) _onAdded(message);
+            return added;
+        }
+    }
+}

@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Sockets;
 using LiminalityV2.Core;
+using LiminalityV2.Crypto;
 
 namespace LiminalityV2.Network;
 
@@ -12,10 +13,15 @@ public sealed class TcpMessageListener : IAsyncDisposable
     private Task? _acceptLoop;
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
-    public TcpMessageListener(MessageReceiver receiver, int port)
+    private readonly Identity _identity;
+    private readonly IContactDirectory _contacts;
+    
+    public TcpMessageListener(Identity identity, MessageReceiver receiver, IContactDirectory contacts, int port, IPAddress? bindAddress = null)
     {
+        _identity = identity;
         _receiver = receiver;
-        _listener = new TcpListener(IPAddress.Loopback, port);
+        _contacts = contacts;
+        _listener = new TcpListener(bindAddress ?? IPAddress.Loopback, port);
     }
 
     public void Start()
@@ -48,14 +54,16 @@ public sealed class TcpMessageListener : IAsyncDisposable
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
-                var stream = client.GetStream();
+                using var channel = await SecureChannel.AcceptAsync(client.GetStream(), _identity, timeout.Token);
 
-                var payload = await Framing.ReadAsync(stream, timeout.Token);
+                if (!_contacts.IsKnown(channel.PeerId)) return;
+
+                var payload = await channel.ReceiveAsync(timeout.Token);
                 var message = MessageCodec.Decode(payload);
-                var result = _receiver.Receive(message);
-
+                var result = message.SenderId == channel.PeerId ? _receiver.Receive(message) : ReceiveResult.Rejected;
                 var ack = new byte[] { result == ReceiveResult.Rejected ? (byte)0 : (byte)1 };
-                await Framing.WriteAsync(stream, ack, timeout.Token);
+                
+                await channel.SendAsync(ack, timeout.Token);
             }
             catch (Exception)
             {

@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LiminalityV2.Core\LiminalityV2.Core.csproj" />
+    <ProjectReference Include="..\LiminalityV2.Crypto\LiminalityV2.Crypto.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
