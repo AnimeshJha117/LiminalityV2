@@ -32,12 +32,7 @@ public sealed class TcpMessageTransport : IMessageTransport
         {
             using var client = new TcpClient();
             await client.ConnectAsync(_host, _port, timeout.Token);
-            using var channel = await SecureChannel.ConnectAsync(client.GetStream(), _identity, _peerId, timeout.Token);
-
-            await channel.SendAsync(MessageCodec.Encode(message), timeout.Token);
-            var reply = await channel.ReceiveAsync(timeout.Token);
-
-            return reply.Length == 1 && reply[0] == 1;
+            return await MessageExchange.SendAsync(client.GetStream(), _identity, _peerId, message, timeout.Token);
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or InvalidDataException or CryptographicException)
         {

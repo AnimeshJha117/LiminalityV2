@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using LiminalityV2.App;
 using LiminalityV2.Core;
 using LiminalityV2.Crypto;
+using LiminalityV2.Network;
 using LiminalityV2.Storage;
 using Microsoft.Data.Sqlite;
 
@@ -19,14 +20,14 @@ public class ChatServiceTests
         public ChatService Chat { get; }
         public string Id => Identity.UserId;
 
-        public Node(int port = 0, TimeSpan? retry = null)
+        public Node(int port = 0, TimeSpan? retry = null, RelayEndpoint? relay = null)
         {
             Directory.CreateDirectory(_dir);
             Messages = new MessageStore(Path.Combine(_dir, "messages.db"));
             Messages.Initialize();
             var contacts = new ContactStore(Path.Combine(_dir, "contacts.db"));
             contacts.Initialize();
-            Chat = new ChatService(Identity, Messages, contacts, port, retryInterval: retry ?? TimeSpan.FromMilliseconds(200));
+            Chat = new ChatService(Identity, Messages, contacts, port, retryInterval: retry ?? TimeSpan.FromMilliseconds(200), relay: relay);
         }
 
         public async ValueTask DisposeAsync()
@@ -161,5 +162,65 @@ public class ChatServiceTests
 
         // Alice deliver her queued message right away.
         await WaitUntilAsync(() => bob.Chat.GetConversation(alice.Id).Any(m => m.SenderId == alice.Id && m.Text == "waiting for you"));
+    }
+    
+        [Fact]
+    public async Task Messages_flow_through_the_relay_with_no_addresses_at_all()
+    {
+        await using var relay = new RelayServer(IPAddress.Loopback, 0);
+        relay.Start();
+        var endpoint = new RelayEndpoint("127.0.0.1", relay.Port);
+
+        await using var alice = new Node(relay: endpoint);
+        await using var bob = new Node(relay: endpoint);
+        alice.Chat.Start();
+        bob.Chat.Start();
+        alice.Chat.AddContact(bob.Id, "Bob");     // no host, no port
+        bob.Chat.AddContact(alice.Id, "Alice");
+        await WaitUntilAsync(() => bob.Chat.RelayConnected);
+
+        var received = new TaskCompletionSource<Message>();
+        bob.Chat.MessageReceived += m => received.TrySetResult(m);
+
+        alice.Chat.Send(bob.Id, "hello through the relay");
+
+        var got = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("hello through the relay", got.Text);
+        await WaitUntilAsync(() => alice.Messages.GetUnacknowledged(alice.Id, bob.Id).Count == 0);
+    }
+
+    [Fact]
+    public async Task Dead_direct_address_falls_back_to_the_relay()
+    {
+        await using var relay = new RelayServer(IPAddress.Loopback, 0);
+        relay.Start();
+        var endpoint = new RelayEndpoint("127.0.0.1", relay.Port);
+
+        await using var alice = new Node(relay: endpoint);
+        await using var bob = new Node(relay: endpoint);
+        alice.Chat.Start();
+        bob.Chat.Start();
+        alice.Chat.AddContact(bob.Id, "Bob", "127.0.0.1", FreePort()); // nothing listens there
+        bob.Chat.AddContact(alice.Id, "Alice");
+        await WaitUntilAsync(() => bob.Chat.RelayConnected);
+
+        alice.Chat.Send(bob.Id, "the old address is wrong");
+
+        await WaitUntilAsync(() => bob.Chat.GetConversation(alice.Id).Count == 1);
+    }
+
+    [Fact]
+    public async Task App_connects_to_the_relay_even_if_the_relay_starts_later()
+    {
+        var port = FreePort();
+        await using var alice = new Node(relay: new RelayEndpoint("127.0.0.1", port));
+        alice.Chat.Start();
+        await Task.Delay(300);
+        Assert.False(alice.Chat.RelayConnected);
+
+        await using var relay = new RelayServer(IPAddress.Loopback, port);
+        relay.Start();
+
+        await WaitUntilAsync(() => alice.Chat.RelayConnected, seconds: 15);
     }
 }

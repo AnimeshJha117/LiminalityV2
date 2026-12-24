@@ -49,29 +49,35 @@ public sealed class TcpMessageListener : IAsyncDisposable
 
     private async Task HandleAsync(TcpClient client, CancellationToken ct)
     {
-        using (client)
+        using (client) await HandleStreamAsync(client.GetStream(), ct);
+    }
+
+    // One incoming conversation on any stream: a direct connection or a relay pipe.
+    public async Task HandleStreamAsync(Stream stream, CancellationToken ct)
+    {
+        try
         {
-            try
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10));
-                using var channel = await SecureChannel.AcceptAsync(client.GetStream(), _identity, timeout.Token);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
 
-                if (!_contacts.IsKnown(channel.PeerId)) return;
+            using var channel = await SecureChannel.AcceptAsync(stream, _identity, timeout.Token);
 
-                PeerAuthenticated?.Invoke(channel.PeerId);
+            // Authenticated, but not necessarily welcome. Strangers get no reply.
+            if (!_contacts.IsKnown(channel.PeerId)) return;
 
-                var payload = await channel.ReceiveAsync(timeout.Token);
-                var message = MessageCodec.Decode(payload);
-                var result = message.SenderId == channel.PeerId ? _receiver.Receive(message) : ReceiveResult.Rejected;
-                var ack = new byte[] { result == ReceiveResult.Rejected ? (byte)0 : (byte)1 };
-                
-                await channel.SendAsync(ack, timeout.Token);
-            }
-            catch (Exception)
-            {
-                // Malformed data, a dropped connection, or a timeout. Terminate COnnection.
-            }
+            PeerAuthenticated?.Invoke(channel.PeerId);
+
+            var payload = await channel.ReceiveAsync(timeout.Token);
+            var message = MessageCodec.Decode(payload);
+
+            // For now a peer may only send its own messages.
+            var result = message.SenderId == channel.PeerId ? _receiver.Receive(message) : ReceiveResult.Rejected;
+            var ack = new byte[] { result == ReceiveResult.Rejected ? (byte)0 : (byte)1 };
+            await channel.SendAsync(ack, timeout.Token);
+        }
+        catch (Exception)
+        {
+            // Malformed data, a dropped connection, or a timeout.
         }
     }
 

@@ -28,8 +28,14 @@ public sealed class ChatService : IAsyncDisposable
     public string UserId => _identity.UserId;
     public int ListenPort => _listener.Port;
 
-    public ChatService(Identity identity, MessageStore messages, ContactStore contacts, int listenPort, IPAddress? bindAddress = null, TimeSpan? retryInterval = null)
+    private readonly RelayEndpoint? _relay;
+    private readonly RelayClient? _relayClient;
+
+    public bool RelayConnected => _relayClient?.IsConnected ?? false;
+
+    public ChatService(Identity identity, MessageStore messages, ContactStore contacts, int listenPort, IPAddress? bindAddress = null, TimeSpan? retryInterval = null, RelayEndpoint? relay = null)
     {
+        _relay = relay;
         _identity = identity;
         _messages = messages;
         _contacts = contacts;
@@ -39,6 +45,8 @@ public sealed class ChatService : IAsyncDisposable
         var receiver = new MessageReceiver(identity.UserId, new MessageSignatureVerifier(), inbox);
         _listener = new TcpMessageListener(identity, receiver, contacts, listenPort, bindAddress);
         _listener.PeerAuthenticated += OnPeerAuthenticated;
+        if (relay is not null)
+            _relayClient = new RelayClient(identity, relay, _listener.HandleStreamAsync);
     }
 
     public void Start()
@@ -46,6 +54,7 @@ public sealed class ChatService : IAsyncDisposable
         if (_started) return;
         _started = true;
         _listener.Start();
+        _relayClient?.Start();
         _retryLoop = RetryLoopAsync(_cts.Token);
 
         // Deliver anything that queued up while the app was closed.
@@ -55,8 +64,9 @@ public sealed class ChatService : IAsyncDisposable
     public bool AddContact(string userId, string displayName, string? host = null, int? port = null)
     {
         var added = _contacts.Add(new Contact(userId, displayName, host, port, DateTimeOffset.UtcNow));
-        if (added && host is not null)
+        if (added && (host is not null || _relay is not null))
             _ = FlushQuietlyAsync(userId.ToLowerInvariant(), _cts.Token);
+        
         return added;
     }
     
@@ -94,17 +104,40 @@ public sealed class ChatService : IAsyncDisposable
     public async Task<int> FlushAsync(string contactId, CancellationToken ct = default)
     {
         var contact = _contacts.Get(contactId);
-        if (contact?.Host is null || contact.Port is null) return 0; // no address yet
+        if (contact is null) return 0;
+
+        var transport = BuildTransport(contact);
+        if (transport is null) return 0; // no address and no relay
 
         var gate = _gates.GetOrAdd(contact.UserId, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
         try
         {
-            var transport = new TcpMessageTransport(_identity, contact.UserId, contact.Host, contact.Port.Value);
             return await new Outbox(_messages, transport).FlushAsync(_identity.UserId, contact.UserId, ct);
         }
         finally
-        { gate.Release(); }
+        {
+            gate.Release();
+        }
+    }
+    
+    // Direct first, then the relay.
+    private IMessageTransport? BuildTransport(Contact contact)
+    {
+        var routes = new List<IMessageTransport>();
+
+        if (contact.Host is not null && contact.Port is not null)
+            routes.Add(new TcpMessageTransport(_identity, contact.UserId, contact.Host, contact.Port.Value, _relay is null ? null : TimeSpan.FromSeconds(3)));
+
+        if (_relay is not null)
+            routes.Add(new RelayMessageTransport(_identity, contact.UserId, _relay.Host, _relay.Port));
+
+        return routes.Count switch
+        {
+            0 => null,
+            1 => routes[0],
+            _ => new FallbackMessageTransport(routes.ToArray())
+        };
     }
 
     private async Task RetryLoopAsync(CancellationToken ct)
@@ -146,6 +179,7 @@ public sealed class ChatService : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _cts.Cancel();
+        if (_relayClient is not null) await _relayClient.DisposeAsync();
         await _listener.DisposeAsync();
         if (_retryLoop is not null) await _retryLoop;
         _cts.Dispose();

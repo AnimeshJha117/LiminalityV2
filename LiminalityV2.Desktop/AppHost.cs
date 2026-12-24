@@ -10,6 +10,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Collections.Generic;
+using LiminalityV2.Network;
 
 namespace LiminalityV2.Desktop;
 
@@ -35,20 +36,24 @@ public sealed class AppHost : IAsyncDisposable
         Directory.CreateDirectory(dataDir);
 
         var identity = new IdentityStore(Path.Combine(dataDir, "identity.key"), new DpapiKeyProtector()).LoadOrCreate();
-
         var messages = new MessageStore(Path.Combine(dataDir, "messages.db"));
         messages.Initialize();
+        
         var contacts = new ContactStore(Path.Combine(dataDir, "contacts.db"));
         contacts.Initialize();
-
+        
         var listenAny = string.Equals(GetArg(args, "--listen"), "any", StringComparison.OrdinalIgnoreCase);
         var bindAddress = listenAny ? IPAddress.Any : IPAddress.Loopback;
-
-        var chat = new ChatService(identity, messages, contacts, port, bindAddress: bindAddress);
+        var relayArg = GetArg(args, "--relay");
+        
+        RelayEndpoint.TryParse(relayArg, out var relay); // null when missing or invalid
+        
+        var relayNote = relayArg is null ? "" : relay is null ? " Relay ignored: use --relay host:port." : $" Relay: {relay}.";
+        var chat = new ChatService(identity, messages, contacts, port, bindAddress: bindAddress, relay: relay);
         chat.Start();
-
+        
         var info = listenAny ? $"Listening on port {chat.ListenPort}. Reachable at: {string.Join(", ", GetLanAddresses())}" : $"Listening on port {chat.ListenPort}";
-        return new AppHost(chat, info);
+        return new AppHost(chat, info + relayNote);
     }
 
     private static string? GetArg(string[] args, string name)
