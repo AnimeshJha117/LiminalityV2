@@ -1,0 +1,67 @@
+﻿using System;
+using System.IO;
+using System.Runtime.Versioning;
+using System.Threading.Tasks;
+using LiminalityV2.App;
+using LiminalityV2.Crypto;
+using LiminalityV2.Storage;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Collections.Generic;
+
+namespace LiminalityV2.Desktop;
+
+public sealed class AppHost : IAsyncDisposable
+{
+    private const int DefaultPort = 47100;
+
+    public ChatService Chat { get; }
+    public string ListenInfo { get; }
+
+    private AppHost(ChatService chat, string listenInfo)
+    {
+        Chat = chat;
+        ListenInfo = listenInfo;
+    }
+
+    [SupportedOSPlatform("windows")]
+    public static AppHost Create(string[] args)
+    {
+        var dataDir = GetArg(args, "--data") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LiminalityV2");
+        var port = int.TryParse(GetArg(args, "--port"), out var p) ? p : DefaultPort;
+
+        Directory.CreateDirectory(dataDir);
+
+        var identity = new IdentityStore(Path.Combine(dataDir, "identity.key"), new DpapiKeyProtector()).LoadOrCreate();
+
+        var messages = new MessageStore(Path.Combine(dataDir, "messages.db"));
+        messages.Initialize();
+        var contacts = new ContactStore(Path.Combine(dataDir, "contacts.db"));
+        contacts.Initialize();
+
+        var listenAny = string.Equals(GetArg(args, "--listen"), "any", StringComparison.OrdinalIgnoreCase);
+        var bindAddress = listenAny ? IPAddress.Any : IPAddress.Loopback;
+
+        var chat = new ChatService(identity, messages, contacts, port, bindAddress: bindAddress);
+        chat.Start();
+
+        var info = listenAny ? $"Listening on port {chat.ListenPort}. Reachable at: {string.Join(", ", GetLanAddresses())}" : $"Listening on port {chat.ListenPort}";
+        return new AppHost(chat, info);
+    }
+
+    private static string? GetArg(string[] args, string name)
+    {
+        var index = Array.IndexOf(args, name);
+        return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+    }
+    
+    private static IEnumerable<string> GetLanAddresses() => NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+            .Select(a => a.Address.ToString());
+
+    public ValueTask DisposeAsync() => Chat.DisposeAsync();
+}

@@ -11,10 +11,11 @@ public sealed class TcpMessageListener : IAsyncDisposable
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
     private Task? _acceptLoop;
-
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
     private readonly Identity _identity;
     private readonly IContactDirectory _contacts;
+    // Raised when an authenticated contact connects.
+    public event Action<string>? PeerAuthenticated;
     
     public TcpMessageListener(Identity identity, MessageReceiver receiver, IContactDirectory contacts, int port, IPAddress? bindAddress = null)
     {
@@ -57,6 +58,8 @@ public sealed class TcpMessageListener : IAsyncDisposable
                 using var channel = await SecureChannel.AcceptAsync(client.GetStream(), _identity, timeout.Token);
 
                 if (!_contacts.IsKnown(channel.PeerId)) return;
+
+                PeerAuthenticated?.Invoke(channel.PeerId);
 
                 var payload = await channel.ReceiveAsync(timeout.Token);
                 var message = MessageCodec.Decode(payload);

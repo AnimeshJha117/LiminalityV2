@@ -1,4 +1,9 @@
+using System;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using LiminalityV2.Desktop.ViewModels;
+using Avalonia.Threading;
 
 namespace LiminalityV2.Desktop.Views;
 
@@ -7,5 +12,24 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+    }
+    
+    private async void CopyButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm && Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(vm.MyId);
+    }
+    
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (DataContext is MainViewModel vm)
+        {
+            vm.Messages.CollectionChanged += (_, _) =>
+            {
+                if (vm.Messages.Count == 0) return;
+                Dispatcher.UIThread.Post(() => MessageList.ScrollIntoView(vm.Messages[^1]), DispatcherPriority.Background);
+            };
+        }
     }
 }

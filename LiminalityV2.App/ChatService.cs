@@ -38,6 +38,7 @@ public sealed class ChatService : IAsyncDisposable
         var inbox = new NotifyingInbox(messages, OnReceived);
         var receiver = new MessageReceiver(identity.UserId, new MessageSignatureVerifier(), inbox);
         _listener = new TcpMessageListener(identity, receiver, contacts, listenPort, bindAddress);
+        _listener.PeerAuthenticated += OnPeerAuthenticated;
     }
 
     public void Start()
@@ -46,15 +47,22 @@ public sealed class ChatService : IAsyncDisposable
         _started = true;
         _listener.Start();
         _retryLoop = RetryLoopAsync(_cts.Token);
+
+        // Deliver anything that queued up while the app was closed.
+        foreach (var contact in _contacts.GetAll()) _ = FlushQuietlyAsync(contact.UserId, _cts.Token);
     }
 
-    public bool AddContact(string userId, string displayName, string? host = null, int? port = null) =>
-        _contacts.Add(new Contact(userId, displayName, host, port, DateTimeOffset.UtcNow));
-
+    public bool AddContact(string userId, string displayName, string? host = null, int? port = null)
+    {
+        var added = _contacts.Add(new Contact(userId, displayName, host, port, DateTimeOffset.UtcNow));
+        if (added && host is not null)
+            _ = FlushQuietlyAsync(userId.ToLowerInvariant(), _cts.Token);
+        return added;
+    }
+    
     public List<Contact> GetContacts() => _contacts.GetAll();
 
-    public List<Message> GetConversation(string contactId) =>
-        _messages.GetConversation(_identity.UserId, contactId.ToLowerInvariant());
+    public List<Message> GetConversation(string contactId) => _messages.GetConversation(_identity.UserId, contactId.ToLowerInvariant());
 
     // Saves the message first, then tries to deliver in the background.
     // Returns immediately, so the UI never freezes when the peer is offline.
@@ -80,6 +88,8 @@ public sealed class ChatService : IAsyncDisposable
         return message;
     }
 
+    public HashSet<Guid> GetUndeliveredIds(string contactId) => _messages.GetUnacknowledged(_identity.UserId, contactId.ToLowerInvariant()).Select(m => m.Id).ToHashSet();
+    
     // Tries to deliver everything still queued for this contact. Returns how many arrived.
     public async Task<int> FlushAsync(string contactId, CancellationToken ct = default)
     {
@@ -90,10 +100,8 @@ public sealed class ChatService : IAsyncDisposable
         await gate.WaitAsync(ct);
         try
         {
-            var transport = new TcpMessageTransport(
-                _identity, contact.UserId, contact.Host, contact.Port.Value);
-            return await new Outbox(_messages, transport)
-                .FlushAsync(_identity.UserId, contact.UserId, ct);
+            var transport = new TcpMessageTransport(_identity, contact.UserId, contact.Host, contact.Port.Value);
+            return await new Outbox(_messages, transport).FlushAsync(_identity.UserId, contact.UserId, ct);
         }
         finally
         { gate.Release(); }
@@ -127,6 +135,12 @@ public sealed class ChatService : IAsyncDisposable
     {
         try { MessageReceived?.Invoke(message); }
         catch (Exception) { /* a faulty UI handler must not break receiving */ }
+    }
+    
+    private void OnPeerAuthenticated(string peerId)
+    {
+        try { _ = FlushQuietlyAsync(peerId, _cts.Token); }
+        catch (ObjectDisposedException) { /* shutting down */ }
     }
 
     public async ValueTask DisposeAsync()

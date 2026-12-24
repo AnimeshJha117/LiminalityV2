@@ -3,6 +3,7 @@
         xmlns:vm="using:LiminalityV2.Desktop.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:core="using:LiminalityV2.Core"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         x:Class="LiminalityV2.Desktop.Views.MainWindow"
         x:DataType="vm:MainViewModel"
@@ -15,8 +16,73 @@
         <vm:MainViewModel />
     </Design.DataContext>
 
-    <TextBox Text="{Binding Greeting}"
-             HorizontalAlignment="Center"
-             VerticalAlignment="Center" />
+    <Grid ColumnDefinitions="340,*">
+    <ScrollViewer Grid.Column="0">
+        <StackPanel Margin="24" Spacing="8">
+            <TextBlock Text="Your ID (share this with your contact)" FontWeight="Bold"/>
+            <TextBox Text="{Binding MyId, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"/>
+            <Button Name="CopyButton" Content="Copy ID" Click="CopyButton_Click"/>
+            <TextBlock Text="{Binding Status, Mode=OneWay}" Opacity="0.7" TextWrapping="Wrap"/>
+
+            <Separator Margin="0,12"/>
+
+            <TextBlock Text="Contacts" FontWeight="Bold"/>
+            <ListBox ItemsSource="{Binding Contacts}" SelectedItem="{Binding SelectedContact}" MinHeight="60" MaxHeight="200">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="core:Contact">
+                        <StackPanel>
+                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding UserId}" Opacity="0.6" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <Separator Margin="0,12"/>
+
+            <TextBlock Text="Add contact" FontWeight="Bold"/>
+            <TextBox Text="{Binding NewContactId}" Watermark="ID (64 characters)"/>
+            <TextBox Text="{Binding NewContactName}" Watermark="Name"/>
+            <Grid ColumnDefinitions="*,Auto,100" ColumnSpacing="8">
+                <TextBox Grid.Column="0" Text="{Binding NewContactHost}" Watermark="Host, e.g. 127.0.0.1"/>
+                <TextBlock Grid.Column="1" Text=":" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="2" Text="{Binding NewContactPort}" Watermark="Port"/>
+            </Grid>
+            <Button Content="Add contact" Command="{Binding AddContactCommand}"/>
+            <TextBlock Text="{Binding AddContactError}" Foreground="OrangeRed" TextWrapping="Wrap"/>
+        </StackPanel>
+    </ScrollViewer>
+
+        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto" Margin="12">
+            <TextBlock Grid.Row="0" Text="{Binding ChatTitle}" FontWeight="Bold" FontSize="16" Margin="0,0,0,8"/>
+
+            <ListBox Grid.Row="1" Name="MessageList" ItemsSource="{Binding Messages}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ChatItem">
+                        <Border Padding="10,6" CornerRadius="8" Background="#33808080" HorizontalAlignment="{Binding Alignment}" MaxWidth="420">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding Time}" FontSize="10" Opacity="0.6"/>
+                                    <TextBlock Text="{Binding Status}" FontSize="10" Opacity="0.6"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <TextBlock Grid.Row="2" Text="{Binding SendError}" Foreground="OrangeRed" TextWrapping="Wrap"/>
+
+            <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,8,0,0" IsEnabled="{Binding HasSelectedContact}">
+                <TextBox Grid.Column="0" Text="{Binding DraftText}" Watermark="Type a message">
+                    <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding SendCommand}"/>
+                    </TextBox.KeyBindings>
+                </TextBox>
+                <Button Grid.Column="1" Content="Send" Command="{Binding SendCommand}"/>
+            </Grid>
+        </Grid>
+    </Grid>
 
 </Window>

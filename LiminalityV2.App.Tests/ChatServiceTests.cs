@@ -19,15 +19,14 @@ public class ChatServiceTests
         public ChatService Chat { get; }
         public string Id => Identity.UserId;
 
-        public Node(int port = 0)
+        public Node(int port = 0, TimeSpan? retry = null)
         {
             Directory.CreateDirectory(_dir);
             Messages = new MessageStore(Path.Combine(_dir, "messages.db"));
             Messages.Initialize();
             var contacts = new ContactStore(Path.Combine(_dir, "contacts.db"));
             contacts.Initialize();
-            Chat = new ChatService(Identity, Messages, contacts, port,
-                retryInterval: TimeSpan.FromMilliseconds(200));
+            Chat = new ChatService(Identity, Messages, contacts, port, retryInterval: retry ?? TimeSpan.FromMilliseconds(200));
         }
 
         public async ValueTask DisposeAsync()
@@ -128,5 +127,39 @@ public class ChatServiceTests
         Assert.Throws<ArgumentException>(() => alice.Chat.Send(bobId, "   "));
         Assert.Throws<ArgumentException>(() => alice.Chat.Send(bobId, new string('x', ChatService.MaxTextLength + 1)));
         Assert.Empty(alice.Chat.GetConversation(bobId));
+    }
+    
+    [Fact]
+    public async Task Queued_message_shows_up_as_undelivered()
+    {
+        await using var alice = new Node();
+        var bobId = Identity.Create().UserId;
+        alice.Chat.AddContact(bobId, "Bob"); // no address, so it stays queued
+
+        var sent = alice.Chat.Send(bobId, "queued");
+
+        Assert.Contains(sent.Id, alice.Chat.GetUndeliveredIds(bobId));
+    }
+    
+    [Fact]
+    public async Task Contact_connecting_to_us_triggers_immediate_delivery()
+    {
+        var bobPort = FreePort();
+        // One-hour timers: only the connection event can deliver in time.
+        await using var alice = new Node(retry: TimeSpan.FromHours(1));
+        await using var bob = new Node(bobPort, TimeSpan.FromHours(1));
+        alice.Chat.Start();
+        alice.Chat.AddContact(bob.Id, "Bob", "127.0.0.1", bobPort);
+        bob.Chat.AddContact(alice.Id, "Alice", "127.0.0.1", alice.Chat.ListenPort);
+
+        alice.Chat.Send(bob.Id, "waiting for you"); // Bob is offline, so this queues
+        await Task.Delay(300);
+        Assert.Empty(bob.Chat.GetConversation(alice.Id));
+
+        bob.Chat.Start();
+        bob.Chat.Send(alice.Id, "I'm online"); // Bob connects to Alice
+
+        // Alice deliver her queued message right away.
+        await WaitUntilAsync(() => bob.Chat.GetConversation(alice.Id).Any(m => m.SenderId == alice.Id && m.Text == "waiting for you"));
     }
 }

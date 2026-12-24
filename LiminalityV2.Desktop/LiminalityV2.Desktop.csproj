@@ -25,5 +25,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LiminalityV2.Core\LiminalityV2.Core.csproj" />
+    <ProjectReference Include="..\LiminalityV2.App\LiminalityV2.App.csproj" />
+    <ProjectReference Include="..\LiminalityV2.Crypto\LiminalityV2.Crypto.csproj" />
+    <ProjectReference Include="..\LiminalityV2.Storage\LiminalityV2.Storage.csproj" />
   </ItemGroup>
 </Project>
