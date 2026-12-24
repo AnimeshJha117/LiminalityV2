@@ -75,7 +75,7 @@
 
             <TextBlock Grid.Row="2" Text="{Binding SendError}" Foreground="OrangeRed" TextWrapping="Wrap"/>
 
-            <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,8,0,0" IsEnabled="{Binding HasSelectedContact}">
+            <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,8,0,0" IsEnabled="{Binding CanType}">
                 <TextBox Grid.Column="0" Text="{Binding DraftText}" Watermark="Type a message">
                     <TextBox.KeyBindings>
                         <KeyBinding Gesture="Enter" Command="{Binding SendCommand}"/>
@@ -84,6 +84,12 @@
                 <Button Grid.Column="1" Content="Send" Command="{Binding SendCommand}"/>
             </Grid>
         </Grid>
+        <Border Grid.Column="1" Background="#B3000000" IsVisible="{Binding IsSyncing}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+                <TextBlock Text="Syncing messages…" FontSize="20" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center"/>
+                <ProgressBar IsIndeterminate="True" Width="180"/>
+                <TextBlock Text="Sending is paused for a moment." Foreground="White" Opacity="0.8" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
     </Grid>
-
 </Window>

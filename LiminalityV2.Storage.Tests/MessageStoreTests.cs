@@ -115,6 +115,31 @@ public sealed class MessageStoreTests : IDisposable
         Assert.Empty(_store.GetUnacknowledged(_alice.UserId, _bob.UserId));
     }
 
+    [Fact]
+    public void Ranges_describe_what_we_hold_separately_for_each_direction()
+    {
+        foreach (var sequence in new long[] { 1, 2, 4 })
+            _store.Add(MessageSigner.Create(_alice, _bob.UserId, sequence, $"a{sequence}"), DeliveryStatus.Delivered);
+        
+        _store.Add(MessageSigner.Create(_bob, _alice.UserId, 1, "b1"), DeliveryStatus.Delivered);
+
+        Assert.Equal(new[] { new SequenceRange(1, 2), new SequenceRange(4, 4) }, _store.GetSequenceRanges(_alice.UserId, _bob.UserId));
+        Assert.Equal(new[] { new SequenceRange(1, 1) }, _store.GetSequenceRanges(_bob.UserId, _alice.UserId));
+        Assert.Empty(_store.GetSequenceRanges(_alice.UserId, Identity.Create().UserId));
+    }
+
+    [Fact]
+    public void Requested_messages_come_back_in_order_with_a_limit_and_still_verify()
+    {
+        for (long sequence = 1; sequence <= 6; sequence++)
+            _store.Add(MessageSigner.Create(_alice, _bob.UserId, sequence, $"m{sequence}"), DeliveryStatus.Delivered);
+
+        var fetched = _store.GetMessagesInRanges(_alice.UserId, _bob.UserId, new[] { new SequenceRange(2, 3), new SequenceRange(5, 6) }, limit: 3);
+
+        Assert.Equal(new long[] { 2, 3, 5 }, fetched.Select(m => m.Sequence));
+        Assert.All(fetched, m => Assert.True(MessageSigner.Verify(m)));
+    }
+    
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

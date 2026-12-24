@@ -20,21 +20,35 @@ public class ChatServiceTests
         public ChatService Chat { get; }
         public string Id => Identity.UserId;
 
-        public Node(int port = 0, TimeSpan? retry = null, RelayEndpoint? relay = null)
+        public Node(int port = 0, TimeSpan? retry = null, RelayEndpoint? relay = null, bool autoSync = true)
         {
             Directory.CreateDirectory(_dir);
             Messages = new MessageStore(Path.Combine(_dir, "messages.db"));
             Messages.Initialize();
             var contacts = new ContactStore(Path.Combine(_dir, "contacts.db"));
             contacts.Initialize();
-            Chat = new ChatService(Identity, Messages, contacts, port, retryInterval: retry ?? TimeSpan.FromMilliseconds(200), relay: relay);
+            Chat = new ChatService(Identity, Messages, contacts, port, retryInterval: retry ?? TimeSpan.FromMilliseconds(200), relay: relay, autoSync: autoSync);
         }
 
         public async ValueTask DisposeAsync()
         {
             await Chat.DisposeAsync();
-            SqliteConnection.ClearAllPools();
-            if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+
+            // Background work (an in-flight sync or delivery attempt) may still be finishing and holding a file
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                SqliteConnection.ClearAllPools();
+                try
+                {
+                    if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    await Task.Delay(100);
+                }
+            }
+            // Still locked after about 2 seconds: leave the temp folder behind
         }
     }
 
@@ -147,8 +161,9 @@ public class ChatServiceTests
     {
         var bobPort = FreePort();
         // One-hour timers: only the connection event can deliver in time.
-        await using var alice = new Node(retry: TimeSpan.FromHours(1));
-        await using var bob = new Node(bobPort, TimeSpan.FromHours(1));
+        await using var alice = new Node(retry: TimeSpan.FromHours(1), autoSync: false);
+        await using var bob = new Node(bobPort, TimeSpan.FromHours(1), autoSync: false);
+        
         alice.Chat.Start();
         alice.Chat.AddContact(bob.Id, "Bob", "127.0.0.1", bobPort);
         bob.Chat.AddContact(alice.Id, "Alice", "127.0.0.1", alice.Chat.ListenPort);
@@ -222,5 +237,88 @@ public class ChatServiceTests
         relay.Start();
 
         await WaitUntilAsync(() => alice.Chat.RelayConnected, seconds: 15);
+    }
+    
+        [Fact]
+    public async Task Adding_a_contact_restores_history_the_contact_still_holds()
+    {
+        await using var alice = new Node();
+        await using var bob = new Node(); // Bob lost his database: it is empty
+        
+        alice.Chat.Start();
+        bob.Chat.Start();
+        
+        for (var i = 1; i <= 3; i++)
+            alice.Messages.Add(MessageSigner.Create(alice.Identity, bob.Id, i, $"old {i}"), DeliveryStatus.Delivered);
+        
+        alice.Chat.AddContact(bob.Id, "Bob");
+
+        var finished = new TaskCompletionSource<int>();
+        bob.Chat.SyncFinished += (_, recovered) => finished.TrySetResult(recovered);
+
+        var announced = 0;
+        bob.Chat.MessageReceived += _ => Interlocked.Increment(ref announced);
+        bob.Chat.AddContact(alice.Id, "Alice", "127.0.0.1", alice.Chat.ListenPort);
+
+        Assert.Equal(3, await finished.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(3, announced); // restored messages are announced
+        var restored = bob.Chat.GetConversation(alice.Id);
+        Assert.Equal(new long[] { 1, 2, 3 }, restored.Select(m => m.Sequence));
+        Assert.All(restored, m => Assert.True(MessageSigner.Verify(m)));
+    }
+
+    [Fact]
+    public async Task History_is_restored_through_the_relay_too()
+    {
+        await using var relay = new RelayServer(IPAddress.Loopback, 0);
+        relay.Start();
+        var endpoint = new RelayEndpoint("127.0.0.1", relay.Port);
+
+        await using var alice = new Node(relay: endpoint);
+        await using var bob = new Node(relay: endpoint); // empty database
+        alice.Chat.Start();
+        bob.Chat.Start();
+        for (var i = 1; i <= 3; i++)
+            alice.Messages.Add(MessageSigner.Create(alice.Identity, bob.Id, i, $"old {i}"), DeliveryStatus.Delivered);
+        alice.Chat.AddContact(bob.Id, "Bob");
+        await WaitUntilAsync(() => alice.Chat.RelayConnected && bob.Chat.RelayConnected);
+
+        bob.Chat.AddContact(alice.Id, "Alice"); // no address: only the relay can get there
+
+        await WaitUntilAsync(() => bob.Chat.GetConversation(alice.Id).Count == 3);
+    }
+
+    [Fact]
+    public async Task Sending_is_paused_while_a_sync_is_running()
+    {
+        await using var bob = new Node();
+        bob.Chat.Start();
+
+        // A fake contact that completes the handshake, reads the sync hello, then goes silent.
+        var aliceIdentity = Identity.Create();
+        var fake = new TcpListener(IPAddress.Loopback, 0);
+        fake.Start();
+        var fakePort = ((IPEndPoint)fake.LocalEndpoint).Port;
+        var hangUp = new TaskCompletionSource();
+
+        var fakeAlice = Task.Run(async () =>
+        {
+            using var tcp = await fake.AcceptTcpClientAsync();
+            using var channel = await SecureChannel.AcceptAsync(tcp.GetStream(), aliceIdentity, CancellationToken.None);
+            await channel.ReceiveAsync(CancellationToken.None); // the hello
+            await hangUp.Task;                                   
+        });
+
+        bob.Chat.AddContact(aliceIdentity.UserId, "Alice", "127.0.0.1", fakePort);
+        await WaitUntilAsync(() => bob.Chat.IsSyncing(aliceIdentity.UserId));
+
+        Assert.Throws<InvalidOperationException>(() => bob.Chat.Send(aliceIdentity.UserId, "too soon"));
+
+        hangUp.SetResult(); // the sync dies, the app must unlock again
+        await WaitUntilAsync(() => !bob.Chat.IsSyncing(aliceIdentity.UserId));
+        await fakeAlice.WaitAsync(TimeSpan.FromSeconds(10));
+        fake.Stop();
+
+        bob.Chat.Send(aliceIdentity.UserId, "now it works");
     }
 }

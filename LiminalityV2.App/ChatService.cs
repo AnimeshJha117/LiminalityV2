@@ -4,6 +4,7 @@ using LiminalityV2.Core;
 using LiminalityV2.Crypto;
 using LiminalityV2.Network;
 using LiminalityV2.Storage;
+using System.Net.Sockets;
 
 namespace LiminalityV2.App;
 
@@ -21,6 +22,18 @@ public sealed class ChatService : IAsyncDisposable
     private readonly object _sendLock = new();
     private Task? _retryLoop;
     private bool _started;
+    private static readonly TimeSpan SyncCooldown = TimeSpan.FromSeconds(30);
+    private readonly SyncService _sync;
+    private readonly bool _autoSync;
+    private readonly TimeSpan _syncInterval;
+    private readonly ConcurrentDictionary<string, int> _syncCount = new();   // syncs running now, per contact
+    private readonly ConcurrentDictionary<string, DateTime> _lastSync = new();
+    private readonly ConcurrentDictionary<string, byte> _syncClaims = new(); // one attempt at a time per contact
+    private Task? _syncLoop;
+
+    // Both fire on background threads. Keep handlers light, and hop to the UI thread.
+    public event Action<string>? SyncStarted;        // contactId
+    public event Action<string, int>? SyncFinished;  // contactId, messages recovered
 
     // Raised on a background thread. The UI must switch to its own thread.
     public event Action<Message>? MessageReceived;
@@ -34,18 +47,24 @@ public sealed class ChatService : IAsyncDisposable
     public bool RelayConnected => _relayClient?.IsConnected ?? false;
     public bool HasRelay => _relay is not null;
 
-    public ChatService(Identity identity, MessageStore messages, ContactStore contacts, int listenPort, IPAddress? bindAddress = null, TimeSpan? retryInterval = null, RelayEndpoint? relay = null)
+    public ChatService(Identity identity, MessageStore messages, ContactStore contacts, int listenPort, IPAddress? bindAddress = null, TimeSpan? retryInterval = null, RelayEndpoint? relay = null, bool autoSync = true, TimeSpan? syncInterval = null)
     {
         _relay = relay;
+        _autoSync = autoSync;
+        _syncInterval = syncInterval ?? TimeSpan.FromMinutes(5);
         _identity = identity;
         _messages = messages;
         _contacts = contacts;
-        _retryInterval = retryInterval ?? TimeSpan.FromSeconds(15);
+        _retryInterval = retryInterval ?? TimeSpan.FromSeconds(30);
 
         var inbox = new NotifyingInbox(messages, OnReceived);
         var receiver = new MessageReceiver(identity.UserId, new MessageSignatureVerifier(), inbox);
         _listener = new TcpMessageListener(identity, receiver, contacts, listenPort, bindAddress);
         _listener.PeerAuthenticated += OnPeerAuthenticated;
+        _sync = new SyncService(identity.UserId, new NotifyingSyncStore(messages, identity.UserId, OnReceived), new MessageSignatureVerifier());
+        _sync.Started += OnSyncStarted;
+        _sync.Finished += OnSyncFinished;
+        _listener.Sync = _sync;
         if (relay is not null)
             _relayClient = new RelayClient(identity, relay, _listener.HandleStreamAsync);
     }
@@ -59,14 +78,18 @@ public sealed class ChatService : IAsyncDisposable
         _retryLoop = RetryLoopAsync(_cts.Token);
 
         // Deliver anything that queued up while the app was closed.
-        foreach (var contact in _contacts.GetAll()) _ = FlushQuietlyAsync(contact.UserId, _cts.Token);
+        if (_autoSync) _syncLoop = SyncLoopAsync(_cts.Token);
+
+        // Catch up with everyone: restore anything missing, then deliver what queued up.
+        foreach (var contact in _contacts.GetAll())
+            _ = CatchUpAsync(contact.UserId, _cts.Token);
     }
 
     public bool AddContact(string userId, string displayName, string? host = null, int? port = null)
     {
         var added = _contacts.Add(new Contact(userId, displayName, host, port, DateTimeOffset.UtcNow));
         if (added && (host is not null || _relay is not null))
-            _ = FlushQuietlyAsync(userId.ToLowerInvariant(), _cts.Token);
+            _ = CatchUpAsync(userId.ToLowerInvariant(), _cts.Token);
         
         return added;
     }
@@ -85,6 +108,9 @@ public sealed class ChatService : IAsyncDisposable
             throw new ArgumentException($"Message is longer than {MaxTextLength} characters.", nameof(text));
 
         var contact = _contacts.Get(contactId) ?? throw new InvalidOperationException("Unknown contact.");
+        
+        if (IsSyncing(contact.UserId))
+            throw new InvalidOperationException("Syncing messages. Please try again in a moment.");
 
         Message message;
         lock (_sendLock) // two sends at once must not get the same sequence number
@@ -141,6 +167,100 @@ public sealed class ChatService : IAsyncDisposable
         };
     }
 
+        public bool IsSyncing(string contactId) =>
+        _syncCount.TryGetValue(contactId.ToLowerInvariant(), out var count) && count > 0;
+
+    // Starts a sync with one contact. False means it didn't happen: unreachable,
+    // already in progress, or one just finished.
+    public async Task<bool> SyncAsync(string contactId, CancellationToken ct = default)
+    {
+        var contact = _contacts.Get(contactId);
+        if (contact is null) return false;
+
+        if (_lastSync.TryGetValue(contact.UserId, out var last) && DateTime.UtcNow - last < SyncCooldown)
+            return false;
+        if (!_syncClaims.TryAdd(contact.UserId, 0)) return false;
+
+        try
+        {
+            using var client = await OpenConnectionAsync(contact, ct);
+            if (client is null) return false;
+
+            using var window = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            window.CancelAfter(TimeSpan.FromMinutes(2));
+
+            using var channel = await SecureChannel.ConnectAsync(
+                client.GetStream(), _identity, contact.UserId, window.Token);
+            await _sync.RunAsInitiatorAsync(channel, window.Token);
+            return true;
+        }
+        finally
+        {
+            _syncClaims.TryRemove(contact.UserId, out _);
+        }
+    }
+
+    // Direct first, then the relay, the same order as for messages.
+    private async Task<TcpClient?> OpenConnectionAsync(Contact contact, CancellationToken ct)
+    {
+        if (contact.Host is not null && contact.Port is not null)
+        {
+            var direct = await PeerConnector.OpenDirectAsync(contact.Host, contact.Port.Value,
+                TimeSpan.FromSeconds(_relay is null ? 10 : 3), ct);
+            if (direct is not null) return direct;
+        }
+
+        return _relay is null
+            ? null
+            : await PeerConnector.OpenViaRelayAsync(_relay, contact.UserId, TimeSpan.FromSeconds(20), ct);
+    }
+
+    // Sync first, so anything we lost is restored before queued messages go out.
+    private async Task CatchUpAsync(string contactId, CancellationToken ct)
+    {
+        if (_autoSync) await SyncQuietlyAsync(contactId, ct);
+        await FlushQuietlyAsync(contactId, ct);
+    }
+
+    private async Task SyncQuietlyAsync(string contactId, CancellationToken ct)
+    {
+        try
+        {
+            await SyncAsync(contactId, ct);
+        }
+        catch (Exception)
+        {
+            // Offline, dropped or refused: we'll try again at the next interval.
+        }
+    }
+
+    private async Task SyncLoopAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(_syncInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+                await Task.WhenAll(_contacts.GetAll().Select(c => SyncQuietlyAsync(c.UserId, ct)));
+        }
+        catch (OperationCanceledException)
+        {
+            // shutting down
+        }
+    }
+
+    private void OnSyncStarted(string peerId)
+    {
+        _syncCount.AddOrUpdate(peerId, 1, (_, count) => count + 1);
+        try { SyncStarted?.Invoke(peerId); } catch (Exception) { }
+    }
+
+    private void OnSyncFinished(string peerId, int recovered, bool succeeded)
+    {
+        _syncCount.AddOrUpdate(peerId, 0, (_, count) => Math.Max(0, count - 1));
+        _lastSync[peerId] = DateTime.UtcNow;
+        try { SyncFinished?.Invoke(peerId, recovered); } catch (Exception) { }
+    }
+    
     private async Task RetryLoopAsync(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(_retryInterval);
@@ -183,6 +303,7 @@ public sealed class ChatService : IAsyncDisposable
         if (_relayClient is not null) await _relayClient.DisposeAsync();
         await _listener.DisposeAsync();
         if (_retryLoop is not null) await _retryLoop;
+        if (_syncLoop is not null) await _syncLoop;
         _cts.Dispose();
     }
     
@@ -205,5 +326,35 @@ public sealed class ChatService : IAsyncDisposable
             if (added) _onAdded(message);
             return added;
         }
+    }
+    
+    // Wraps the store used by sync, so messages restored from a peer are announced
+    // the same way as messages that arrive live.
+    private sealed class NotifyingSyncStore : ISyncStore
+    {
+        private readonly ISyncStore _inner;
+        private readonly string _myId;
+        private readonly Action<Message> _onReceived;
+
+        public NotifyingSyncStore(ISyncStore inner, string myId, Action<Message> onReceived)
+        {
+            _inner = inner;
+            _myId = myId;
+            _onReceived = onReceived;
+        }
+
+        public bool Contains(Guid id) => _inner.Contains(id);
+
+        public bool Add(Message message, DeliveryStatus status)
+        {
+            var added = _inner.Add(message, status);
+            // Only messages addressed to us: restoring our own sent messages isn't news.
+            if (added && message.RecipientId == _myId) _onReceived(message);
+            return added;
+        }
+
+        public List<SequenceRange> GetSequenceRanges(string senderId, string recipientId) => _inner.GetSequenceRanges(senderId, recipientId);
+
+        public List<Message> GetMessagesInRanges(string senderId, string recipientId, IReadOnlyList<SequenceRange> ranges, int limit) => _inner.GetMessagesInRanges(senderId, recipientId, ranges, limit);
     }
 }

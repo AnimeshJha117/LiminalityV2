@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LiminalityV2.Storage;
 
-public sealed class MessageStore : IOutboxStore, IMessageInbox
+public sealed class MessageStore : IOutboxStore, ISyncStore
 {
     private readonly string _connectionString;
 
@@ -158,6 +158,65 @@ public sealed class MessageStore : IOutboxStore, IMessageInbox
         command.Parameters.AddWithValue("$recipient", recipientId);
 
         return (long)command.ExecuteScalar()!;
+    }
+    
+        // Which sequence numbers we hold for one direction of a conversation.
+    public List<SequenceRange> GetSequenceRanges(string senderId, string recipientId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Sequence FROM Messages
+            WHERE SenderId = $sender AND RecipientId = $recipient
+            ORDER BY Sequence;
+            """;
+        command.Parameters.AddWithValue("$sender", senderId);
+        command.Parameters.AddWithValue("$recipient", recipientId);
+
+        var sequences = new List<long>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) sequences.Add(reader.GetInt64(0));
+
+        return SequenceRanges.Compress(sequences);
+    }
+
+    // The messages a peer asked for
+    public List<Message> GetMessagesInRanges(string senderId, string recipientId, IReadOnlyList<SequenceRange> ranges, int limit)
+    {
+        var messages = new List<Message>();
+        using var connection = Open();
+
+        foreach (var range in ranges)
+        {
+            if (messages.Count >= limit) break;
+
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT Id, SenderId, RecipientId, Sequence, SentAt, Text, Signature
+                FROM Messages
+                WHERE SenderId = $sender AND RecipientId = $recipient AND Sequence BETWEEN $from AND $to
+                ORDER BY Sequence
+                LIMIT $limit;
+                """;
+            command.Parameters.AddWithValue("$sender", senderId);
+            command.Parameters.AddWithValue("$recipient", recipientId);
+            command.Parameters.AddWithValue("$from", range.From);
+            command.Parameters.AddWithValue("$to", range.To);
+            command.Parameters.AddWithValue("$limit", limit - messages.Count);
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                messages.Add(new Message(Guid.Parse(reader.GetString(0)),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetInt64(3),
+                    DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(4)),
+                    reader.GetString(5),
+                    (byte[])reader.GetValue(6)));
+            }
+        }
+        return messages;
     }
     
     private SqliteConnection Open()

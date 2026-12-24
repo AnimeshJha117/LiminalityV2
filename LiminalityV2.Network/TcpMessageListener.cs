@@ -16,6 +16,9 @@ public sealed class TcpMessageListener : IAsyncDisposable
     private readonly IContactDirectory _contacts;
     // Raised when an authenticated contact connects.
     public event Action<string>? PeerAuthenticated;
+    private static readonly TimeSpan SyncTimeout = TimeSpan.FromMinutes(2);
+    // Set by the app for sync reqwests
+    public SyncService? Sync { get; set; }
     
     public TcpMessageListener(Identity identity, MessageReceiver receiver, IContactDirectory contacts, int port, IPAddress? bindAddress = null)
     {
@@ -68,7 +71,21 @@ public sealed class TcpMessageListener : IAsyncDisposable
             PeerAuthenticated?.Invoke(channel.PeerId);
 
             var payload = await channel.ReceiveAsync(timeout.Token);
-            var message = MessageCodec.Decode(payload);
+            if (payload.Length == 0) return;
+
+            if (payload[0] == WireKind.SyncHello)
+            {
+                if (Sync is null) return;
+
+                // A sync can take much longer than receiving one message.
+                using var syncTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                syncTimeout.CancelAfter(SyncTimeout);
+                await Sync.RunAsResponderAsync(channel, payload, syncTimeout.Token);
+                return;
+            }
+
+            if (payload[0] != WireKind.Message) return;
+            var message = MessageCodec.Decode(payload[1..]);
 
             // For now a peer may only send its own messages.
             var result = message.SenderId == channel.PeerId ? _receiver.Receive(message) : ReceiveResult.Rejected;

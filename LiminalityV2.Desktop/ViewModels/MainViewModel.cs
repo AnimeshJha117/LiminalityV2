@@ -30,7 +30,14 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedContact))]
     [NotifyPropertyChangedFor(nameof(ChatTitle))]
+    [NotifyPropertyChangedFor(nameof(CanType))]
     private Contact? _selectedContact;
+    
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanType))]
+    private bool _isSyncing;
+
+    public bool CanType => HasSelectedContact && !IsSyncing;
 
     [ObservableProperty] private string _draftText = "";
     [ObservableProperty] private string _sendError = "";
@@ -52,6 +59,8 @@ public partial class MainViewModel : ViewModelBase
         ReloadContacts();
 
         chat.MessageReceived += OnMessageReceived;
+        chat.SyncStarted += _ => Dispatcher.UIThread.Post(UpdateSyncState);
+        chat.SyncFinished += (contactId, recovered) => Dispatcher.UIThread.Post(() => OnSyncFinished(contactId, recovered));
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _statusTimer.Tick += (_, _) => RefreshStatuses();
         _statusTimer.Start();
@@ -119,7 +128,21 @@ public partial class MainViewModel : ViewModelBase
         SelectedContact = Contacts.FirstOrDefault(c => c.UserId == selectedId);
     }
     
-        partial void OnSelectedContactChanged(Contact? value) => LoadConversation();
+    partial void OnSelectedContactChanged(Contact? value)
+    {
+        LoadConversation();
+        UpdateSyncState();
+    }
+
+    private void UpdateSyncState() => IsSyncing = _chat is not null && SelectedContact is not null && _chat.IsSyncing(SelectedContact.UserId);
+
+    private void OnSyncFinished(string contactId, int recovered)
+    {
+        UpdateSyncState();
+
+        // Restored messages need to show up, so reload the open conversation.
+        if (recovered > 0 && SelectedContact?.UserId == contactId) LoadConversation();
+    }
 
     private void LoadConversation()
     {
@@ -179,6 +202,7 @@ public partial class MainViewModel : ViewModelBase
         if (_chat is null) return;
 
         RelayStatus = !_chat.HasRelay ? "Relay: not configured" : _chat.RelayConnected ? "Relay connected" : "Relay: connecting…";
+        UpdateSyncState();
 
         if (SelectedContact is null) return;
 
