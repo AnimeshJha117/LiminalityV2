@@ -73,18 +73,27 @@ public sealed class RelayServer : IAsyncDisposable
                 timeout.CancelAfter(HandshakeTimeout);
                 first = await Framing.ReadAsync(stream, timeout.Token);
             }
-            if (first.Length == 0) return;
+            
+            if (first.Length < 2) return;
 
+            // An unknown version gets a clear answer, so a newer app or relay can tell the user to update instead of failing in a confusing way.
+            if (first[1] != RelayProtocol.Version)
+            {
+                await Framing.WriteAsync(stream, RelayProtocol.Frame(RelayProtocol.UnsupportedVersion, new[] { RelayProtocol.Version }), _cts.Token);
+                return;
+            }
+
+            var body = first[2..];
             switch (first[0])
             {
                 case RelayProtocol.Register:
-                    await HandleRegisterAsync(stream, first[1..]);
+                    await HandleRegisterAsync(stream, body);
                     break;
                 case RelayProtocol.Connect:
-                    await HandleConnectAsync(stream, first[1..]);
+                    await HandleConnectAsync(stream, body);
                     break;
                 case RelayProtocol.Accept:
-                    handedOff = HandleAccept(client, first[1..]);
+                    handedOff = HandleAccept(client, body);
                     break;
             }
         }

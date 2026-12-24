@@ -32,6 +32,7 @@ public sealed class ChatService : IAsyncDisposable
     private readonly RelayClient? _relayClient;
 
     public bool RelayConnected => _relayClient?.IsConnected ?? false;
+    public bool HasRelay => _relay is not null;
 
     public ChatService(Identity identity, MessageStore messages, ContactStore contacts, int listenPort, IPAddress? bindAddress = null, TimeSpan? retryInterval = null, RelayEndpoint? relay = null)
     {

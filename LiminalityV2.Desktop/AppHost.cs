@@ -11,12 +11,33 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Collections.Generic;
 using LiminalityV2.Network;
+using System.Text.Json;
 
 namespace LiminalityV2.Desktop;
 
 public sealed class AppHost : IAsyncDisposable
 {
     private const int DefaultPort = 47100;
+    // Built-in default so a fresh install works without any setup.
+    //Leave empty to run with no relay.
+    private const string DefaultRelay = "";
+
+    // Optional file in the data folder
+    private static string? ReadRelaySetting(string dataDir)
+    {
+        var path = Path.Combine(dataDir, "settings.json");
+        if (!File.Exists(path)) return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            return doc.RootElement.TryGetProperty("relay", out var value) ? value.GetString() : null;
+        }
+        catch (Exception)
+        {
+            return null; // a broken settings file must never stop the app from starting
+        }
+    }
 
     public ChatService Chat { get; }
     public string ListenInfo { get; }
@@ -44,7 +65,7 @@ public sealed class AppHost : IAsyncDisposable
         
         var listenAny = string.Equals(GetArg(args, "--listen"), "any", StringComparison.OrdinalIgnoreCase);
         var bindAddress = listenAny ? IPAddress.Any : IPAddress.Loopback;
-        var relayArg = GetArg(args, "--relay");
+        var relayArg = GetArg(args, "--relay") ?? ReadRelaySetting(dataDir) ?? (DefaultRelay.Length > 0 ? DefaultRelay : null);
         
         RelayEndpoint.TryParse(relayArg, out var relay); // null when missing or invalid
         

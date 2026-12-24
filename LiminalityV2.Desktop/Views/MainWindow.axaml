@@ -23,6 +23,7 @@
             <TextBox Text="{Binding MyId, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"/>
             <Button Name="CopyButton" Content="Copy ID" Click="CopyButton_Click"/>
             <TextBlock Text="{Binding Status, Mode=OneWay}" Opacity="0.7" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding RelayStatus}" Opacity="0.7"/>
 
             <Separator Margin="0,12"/>
 

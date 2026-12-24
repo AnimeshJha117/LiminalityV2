@@ -14,7 +14,9 @@ public static class RelayProtocol
     public const byte Connect = 0x10;       
     public const byte Connected = 0x11;     
     public const byte TargetOffline = 0x12; 
-    public const byte Accept = 0x20;        
+    public const byte Accept = 0x20;
+    public const byte UnsupportedVersion = 0x7F;
+    public const byte Version = 1;
 
     public const int KeySize = 32;
     public const int SessionIdSize = 16;
@@ -29,6 +31,9 @@ public static class RelayProtocol
         body.CopyTo(frame, 1);
         return frame;
     }
+    
+    // The first frame on every client connection carries the protocol version.
+    public static byte[] FirstFrame(byte type, byte[] body) => Frame(type, new[] { Version }.Concat(body).ToArray());
 
     // What a client signs to prove it owns its identity. The label stops this signature from being reused for anything else.
     public static byte[] ProofData(byte[] challenge) =>
@@ -38,7 +43,7 @@ public static class RelayProtocol
     // Registers on an open connection. Throws if the relay refuses.
     public static async Task RegisterAsync(Stream stream, Identity me, CancellationToken ct)
     {
-        await Framing.WriteAsync(stream, Frame(Register, me.PublicKey), ct);
+        await Framing.WriteAsync(stream, FirstFrame(Register, me.PublicKey), ct);
 
         var challenge = await Framing.ReadAsync(stream, ct);
         if (challenge.Length != 1 + ChallengeSize || challenge[0] != Challenge)
@@ -62,12 +67,12 @@ public static class RelayProtocol
 
     // Answers a call on a NEW connection. After this the stream is piped to the caller.
     public static Task AcceptSessionAsync(Stream stream, byte[] sessionId, CancellationToken ct) =>
-        Framing.WriteAsync(stream, Frame(Accept, sessionId), ct);
+        Framing.WriteAsync(stream, FirstFrame(Accept, sessionId), ct);
 
     // Calls someone. True means they answered and the stream is now piped to them.
     public static async Task<bool> ConnectToAsync(Stream stream, byte[] targetKey, CancellationToken ct)
     {
-        await Framing.WriteAsync(stream, Frame(Connect, targetKey), ct);
+        await Framing.WriteAsync(stream, FirstFrame(Connect, targetKey), ct);
         var reply = await Framing.ReadAsync(stream, ct);
         return reply.Length == 1 && reply[0] == Connected;
     }

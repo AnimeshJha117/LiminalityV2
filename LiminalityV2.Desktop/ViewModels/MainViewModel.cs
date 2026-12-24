@@ -23,6 +23,7 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _newContactHost = "";
     [ObservableProperty] private string _newContactPort = "";
     [ObservableProperty] private string _addContactError = "";
+    [ObservableProperty] private string _relayStatus = "";
     
     private DispatcherTimer? _statusTimer;
 
@@ -54,6 +55,8 @@ public partial class MainViewModel : ViewModelBase
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _statusTimer.Tick += (_, _) => RefreshStatuses();
         _statusTimer.Start();
+        
+        RefreshStatuses();
     }
     
     [RelayCommand]
@@ -173,7 +176,11 @@ public partial class MainViewModel : ViewModelBase
 
     private void RefreshStatuses()
     {
-        if (_chat is null || SelectedContact is null) return;
+        if (_chat is null) return;
+
+        RelayStatus = !_chat.HasRelay ? "Relay: not configured" : _chat.RelayConnected ? "Relay connected" : "Relay: connecting…";
+
+        if (SelectedContact is null) return;
 
         var undelivered = _chat.GetUndeliveredIds(SelectedContact.UserId);
         foreach (var item in Messages.Where(i => i.IsMine))

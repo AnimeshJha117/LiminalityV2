@@ -77,10 +77,9 @@ public class RelayTests
 
         // Mallory claims Bob's key but can only sign as Mallory.
         var stream = await OpenAsync(relay.Port, ct);
-        await Framing.WriteAsync(stream, RelayProtocol.Frame(RelayProtocol.Register, bob.PublicKey), ct);
+        await Framing.WriteAsync(stream, RelayProtocol.FirstFrame(RelayProtocol.Register, bob.PublicKey), ct);
         var challenge = await Framing.ReadAsync(stream, ct);
-        await Framing.WriteAsync(stream, RelayProtocol.Frame(RelayProtocol.Proof,
-            mallory.Sign(RelayProtocol.ProofData(challenge[1..]))), ct);
+        await Framing.WriteAsync(stream, RelayProtocol.Frame(RelayProtocol.Proof, mallory.Sign(RelayProtocol.ProofData(challenge[1..]))), ct);
 
         // The relay hangs up instead of confirming.
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => Framing.ReadAsync(stream, ct));
@@ -97,8 +96,7 @@ public class RelayTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var ct = cts.Token;
         var bob = Identity.Create();
-        await using var relay = new RelayServer(
-            IPAddress.Loopback, 0, acceptTimeout: TimeSpan.FromMilliseconds(300));
+        await using var relay = new RelayServer(IPAddress.Loopback, 0, acceptTimeout: TimeSpan.FromMilliseconds(300));
         relay.Start();
 
         var bobControl = await OpenAsync(relay.Port, ct);
@@ -107,5 +105,23 @@ public class RelayTests
         var caller = await OpenAsync(relay.Port, ct);
 
         Assert.False(await RelayProtocol.ConnectToAsync(caller, bob.PublicKey, ct));
+    }
+    
+    [Fact]
+    public async Task Unknown_protocol_version_gets_a_clear_refusal()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct = cts.Token;
+        await using var relay = new RelayServer(IPAddress.Loopback, 0);
+        relay.Start();
+        var stream = await OpenAsync(relay.Port, ct);
+
+        // A "version 99" client, calling someone.
+        var body = new byte[] { 99 }.Concat(Identity.Create().PublicKey).ToArray();
+        await Framing.WriteAsync(stream, RelayProtocol.Frame(RelayProtocol.Connect, body), ct);
+
+        var reply = await Framing.ReadAsync(stream, ct);
+
+        Assert.Equal(RelayProtocol.UnsupportedVersion, reply[0]);
     }
 }
