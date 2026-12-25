@@ -1,0 +1,125 @@
+﻿using System;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace LiminalityV2.Desktop.Models;
+
+public enum BackgroundFitMode
+{
+    None,
+    Fill,
+    Uniform,
+    UniformToFill
+}
+
+public sealed partial class BackgroundSettings : ObservableObject
+{
+    [ObservableProperty] private string _imagePath = "";
+    [ObservableProperty] private BackgroundFitMode _fitMode = BackgroundFitMode.UniformToFill;
+    [ObservableProperty] private double _opacity = 1.0;
+    [ObservableProperty] private double _blurRadius = 0.0;
+    [ObservableProperty] private string _scrimColor = "#000000";
+    [ObservableProperty] private double _scrimOpacity = 0.0;
+}
+
+public sealed partial class GlowSettings : ObservableObject
+{
+    [ObservableProperty] private bool _isEnabled;
+    [ObservableProperty] private string _color = "#4CC2FF";
+    [ObservableProperty] private double _blurRadius = 10.0;
+    [ObservableProperty] private double _opacity = 0.85;
+}
+
+public sealed partial class DropShadowSettings : ObservableObject
+{
+    [ObservableProperty] private bool _isEnabled;
+    [ObservableProperty] private string _color = "#000000";
+    [ObservableProperty] private double _blurRadius = 4.0;
+    [ObservableProperty] private double _offsetX = 1.0;
+    [ObservableProperty] private double _offsetY = 1.0;
+    [ObservableProperty] private double _opacity = 0.7;
+}
+
+public sealed partial class TextStyleSettings : ObservableObject
+{
+    // Empty string means "follow system theme foreground".
+    [ObservableProperty] private string _color = "";
+    [ObservableProperty] private string _fontFamily = "Inter";
+    [ObservableProperty] private double _fontSize = 14.0;
+    [ObservableProperty] private string _fontWeight = "Normal";
+    [ObservableProperty] private GlowSettings _glow = new();
+    [ObservableProperty] private DropShadowSettings _dropShadow = new();
+
+    public void Normalize()
+    {
+        Color ??= "";
+        FontFamily = string.IsNullOrWhiteSpace(FontFamily) ? "Inter" : FontFamily;
+        FontSize = Math.Clamp(FontSize, 8.0, 48.0);
+        FontWeight = string.IsNullOrWhiteSpace(FontWeight) ? "Normal" : FontWeight;
+        Glow ??= new GlowSettings();
+        DropShadow ??= new DropShadowSettings();
+    }
+}
+
+public sealed partial class BubbleStyleSettings : ObservableObject
+{
+    [ObservableProperty] private string _backgroundColor = "#33808080";
+    [ObservableProperty] private double _opacity = 1.0;
+    [ObservableProperty] private double _cornerRadius = 8.0;
+    [ObservableProperty] private string _borderColor = "#00000000";
+    [ObservableProperty] private double _borderThickness = 0.0;
+    [ObservableProperty] private bool _shadowEnabled;
+    [ObservableProperty] private string _shadowColor = "#000000";
+    [ObservableProperty] private double _shadowBlur = 12.0;
+    [ObservableProperty] private double _shadowSpread = 0.0;
+    [ObservableProperty] private double _shadowOffsetX = 0.0;
+    [ObservableProperty] private double _shadowOffsetY = 2.0;
+    [ObservableProperty] private double _shadowOpacity = 0.35;
+}
+
+public sealed partial class LayoutSettings : ObservableObject
+{
+    [ObservableProperty] private bool _showUsernames = true;
+    [ObservableProperty] private bool _showTimestamps = true;
+    [ObservableProperty] private string _timestampFormat = "dd MMM HH:mm";
+    [ObservableProperty] private bool _compactSpacing;
+}
+
+public sealed partial class ThemeSettings : ObservableObject
+{
+    [ObservableProperty] private int _schemaVersion = 1;
+    [ObservableProperty] private string _name = "Default";
+    [ObservableProperty] private BackgroundSettings _background = new();
+    [ObservableProperty] private TextStyleSettings _senderUsername = new() { FontSize = 12.0, FontWeight = "SemiBold" };
+    [ObservableProperty] private TextStyleSettings _receiverUsername = new() { FontSize = 12.0, FontWeight = "SemiBold" };
+    [ObservableProperty] private TextStyleSettings _senderMessage = new() { FontSize = 14.0, FontWeight = "Normal" };
+    [ObservableProperty] private TextStyleSettings _receiverMessage = new() { FontSize = 14.0, FontWeight = "Normal" };
+    [ObservableProperty] private BubbleStyleSettings _senderBubble = new();
+    [ObservableProperty] private BubbleStyleSettings _receiverBubble = new();
+    [ObservableProperty] private LayoutSettings _layout = new();
+
+    public static ThemeSettings CreateDefault() => new();
+
+    public void Normalize()
+    {
+        Name = string.IsNullOrWhiteSpace(Name) ? "Default" : Name;
+        Background ??= new BackgroundSettings();
+        Background.ImagePath ??= "";
+        Background.Opacity = Math.Clamp(Background.Opacity, 0.0, 1.0);
+        Background.BlurRadius = Math.Clamp(Background.BlurRadius, 0.0, 60.0);
+        Background.ScrimOpacity = Math.Clamp(Background.ScrimOpacity, 0.0, 1.0);
+
+        SenderUsername ??= new TextStyleSettings { FontSize = 12.0, FontWeight = "SemiBold" };
+        ReceiverUsername ??= new TextStyleSettings { FontSize = 12.0, FontWeight = "SemiBold" };
+        SenderMessage ??= new TextStyleSettings { FontSize = 14.0, FontWeight = "Normal" };
+        ReceiverMessage ??= new TextStyleSettings { FontSize = 14.0, FontWeight = "Normal" };
+        SenderUsername.Normalize();
+        ReceiverUsername.Normalize();
+        SenderMessage.Normalize();
+        ReceiverMessage.Normalize();
+
+        SenderBubble ??= new BubbleStyleSettings();
+        ReceiverBubble ??= new BubbleStyleSettings();
+        Layout ??= new LayoutSettings();
+        Layout.TimestampFormat = string.IsNullOrWhiteSpace(Layout.TimestampFormat) ? "dd MMM HH:mm" : Layout.TimestampFormat;
+    }
+}

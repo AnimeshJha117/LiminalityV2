@@ -41,22 +41,21 @@ public sealed class AppHost : IAsyncDisposable
 
     public ChatService Chat { get; }
     public string ListenInfo { get; }
+    public string DataDir { get; }
 
-    private AppHost(ChatService chat, string listenInfo)
+    private AppHost(ChatService chat, string listenInfo, string dataDir)
     {
         Chat = chat;
         ListenInfo = listenInfo;
+        DataDir = dataDir;
     }
 
-    [SupportedOSPlatform("windows")]
-    public static AppHost Create(string[] args)
+    public static AppHost Create(string[] args, Identity identity)
     {
-        var dataDir = GetArg(args, "--data") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LiminalityV2");
+        var dataDir = GetDataDir(args);
         var port = int.TryParse(GetArg(args, "--port"), out var p) ? p : DefaultPort;
 
         Directory.CreateDirectory(dataDir);
-
-        var identity = new IdentityStore(Path.Combine(dataDir, "identity.key"), new DpapiKeyProtector()).LoadOrCreate();
         var messages = new MessageStore(Path.Combine(dataDir, "messages.db"));
         messages.Initialize();
         
@@ -74,13 +73,23 @@ public sealed class AppHost : IAsyncDisposable
         chat.Start();
         
         var info = listenAny ? $"Listening on port {chat.ListenPort}. Reachable at: {string.Join(", ", GetLanAddresses())}" : $"Listening on port {chat.ListenPort}";
-        return new AppHost(chat, info + relayNote);
+        return new AppHost(chat, info + relayNote, dataDir);
     }
 
     private static string? GetArg(string[] args, string name)
     {
         var index = Array.IndexOf(args, name);
         return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+    }
+    
+    private static string GetDataDir(string[] args) => GetArg(args, "--data") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LiminalityV2");
+
+    [SupportedOSPlatform("windows")]
+    public static IdentityStore OpenIdentityStore(string[] args)
+    {
+        var dataDir = GetDataDir(args);
+        Directory.CreateDirectory(dataDir);
+        return new IdentityStore(Path.Combine(dataDir, "identity.key"), new DpapiKeyProtector());
     }
     
     private static IEnumerable<string> GetLanAddresses() => NetworkInterface.GetAllNetworkInterfaces()

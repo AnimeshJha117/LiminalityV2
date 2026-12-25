@@ -1,61 +1,120 @@
-using CommunityToolkit.Mvvm.ComponentModel;
-using LiminalityV2.App;
-using System.Collections.ObjectModel;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using LiminalityV2.Core;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiminalityV2.App;
+using LiminalityV2.Core;
+using LiminalityV2.Desktop.Models;
+using LiminalityV2.Desktop.Services;
 
 namespace LiminalityV2.Desktop.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {
+    private const string MaskedIdText = "••••••••••••••••••••••••••••••••";
+
     public string MyId { get; } = "";
     public string Status { get; } = "";
+    public ThemeService? ThemeService { get; }
+    public UiStateService? UiStateService { get; }
+    public ThemeSettings Theme { get; }
+    public UiState UiState { get; }
+
     private readonly ChatService? _chat;
+    private DispatcherTimer? _statusTimer;
+    private bool _isFilteringContacts;
+
     public ObservableCollection<Contact> Contacts { get; } = new();
+    public ObservableCollection<Contact> FilteredContacts { get; } = new();
+
+    [ObservableProperty] private string _contactSearchText = "";
+    [ObservableProperty] private Contact? _selectedListContact;
 
     [ObservableProperty] private string _newContactId = "";
     [ObservableProperty] private string _newContactName = "";
     [ObservableProperty] private string _newContactHost = "";
     [ObservableProperty] private string _newContactPort = "";
     [ObservableProperty] private string _addContactError = "";
+    [ObservableProperty] private bool _isAddContactOpen;
     [ObservableProperty] private string _relayStatus = "";
-    
-    private DispatcherTimer? _statusTimer;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLeftPanelExpanded))]
+    [NotifyPropertyChangedFor(nameof(LeftPanelWidth))]
+    private bool _isLeftPanelCollapsed;
+
+    public bool IsLeftPanelExpanded => !IsLeftPanelCollapsed;
+    public double LeftPanelWidth => IsLeftPanelCollapsed ? 68 : 260;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRightPanelVisible))]
+    private bool _isRightPanelOpen = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayedContactId))]
+    [NotifyPropertyChangedFor(nameof(IsContactIdHidden))]
+    [NotifyPropertyChangedFor(nameof(ContactIdRevealTooltip))]
+    private bool _isContactIdRevealed;
+
+    public bool IsContactIdHidden => !IsContactIdRevealed;
+    public string ContactIdRevealTooltip => IsContactIdRevealed ? "Hide ID" : "Show ID";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedContact))]
     [NotifyPropertyChangedFor(nameof(ChatTitle))]
     [NotifyPropertyChangedFor(nameof(CanType))]
+    [NotifyPropertyChangedFor(nameof(IsRightPanelVisible))]
+    [NotifyPropertyChangedFor(nameof(DisplayedContactId))]
+    [NotifyPropertyChangedFor(nameof(ContactAddressText))]
+    [NotifyPropertyChangedFor(nameof(ContactAddedText))]
     private Contact? _selectedContact;
-    
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanType))]
     private bool _isSyncing;
 
     public bool CanType => HasSelectedContact && !IsSyncing;
+    public bool HasSelectedContact => SelectedContact is not null;
+    public bool IsRightPanelVisible => HasSelectedContact && IsRightPanelOpen;
+    public string ChatTitle => SelectedContact?.DisplayName ?? "Select a contact";
+
+    public string DisplayedContactId => SelectedContact is null ? "" : IsContactIdRevealed ? SelectedContact.UserId : MaskedIdText;
+
+    public string ContactAddressText => SelectedContact is null ? "" : !string.IsNullOrWhiteSpace(SelectedContact.Host) && SelectedContact.Port is { } port
+            ? $"{SelectedContact.Host}:{port}" : "No direct address";
+
+    public string ContactAddedText => SelectedContact is null ? "" : SelectedContact.AddedAt.ToLocalTime().ToString("dd MMM yyyy");
 
     [ObservableProperty] private string _draftText = "";
     [ObservableProperty] private string _sendError = "";
 
     public ObservableCollection<ChatItem> Messages { get; } = new();
-    public bool HasSelectedContact => SelectedContact is not null;
-    public string ChatTitle => SelectedContact?.DisplayName ?? "Select a contact";
-    
+
     public MainViewModel()
     {
         MyId = "design-time id";
+        Theme = ThemeSettings.CreateDefault();
+        UiState = UiState.CreateDefault();
+        _isLeftPanelCollapsed = UiState.IsLeftPanelCollapsed;
+        _isRightPanelOpen = UiState.IsRightPanelOpen;
     }
 
-    public MainViewModel(ChatService chat, string listenInfo)
+    public MainViewModel(ChatService chat, string listenInfo, ThemeService? themeService = null, UiStateService? uiStateService = null)
     {
         _chat = chat;
         MyId = chat.UserId;
         Status = listenInfo;
+        ThemeService = themeService;
+        UiStateService = uiStateService;
+
+        Theme = themeService?.Load() ?? ThemeSettings.CreateDefault();
+        UiState = uiStateService?.Load() ?? UiState.CreateDefault();
+        _isLeftPanelCollapsed = UiState.IsLeftPanelCollapsed;
+        _isRightPanelOpen = UiState.IsRightPanelOpen;
+
         ReloadContacts();
 
         chat.MessageReceived += OnMessageReceived;
@@ -64,10 +123,61 @@ public partial class MainViewModel : ViewModelBase
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _statusTimer.Tick += (_, _) => RefreshStatuses();
         _statusTimer.Start();
-        
+
         RefreshStatuses();
     }
-    
+
+    partial void OnContactSearchTextChanged(string value) => ApplyContactFilter();
+
+    partial void OnSelectedListContactChanged(Contact? value)
+    {
+        if (_isFilteringContacts || value is null) return;
+        SelectedContact = value;
+    }
+
+    partial void OnIsLeftPanelCollapsedChanged(bool value)
+    {
+        UiState.IsLeftPanelCollapsed = value;
+        UiStateService?.Save(UiState);
+    }
+
+    partial void OnIsRightPanelOpenChanged(bool value)
+    {
+        UiState.IsRightPanelOpen = value;
+        UiStateService?.Save(UiState);
+    }
+
+    [RelayCommand]
+    private void ToggleLeftPanel() => IsLeftPanelCollapsed = !IsLeftPanelCollapsed;
+
+    [RelayCommand]
+    private void ToggleRightPanel()
+    {
+        if (!HasSelectedContact) return;
+        IsRightPanelOpen = !IsRightPanelOpen;
+    }
+
+    [RelayCommand]
+    private void OpenAddContact()
+    {
+        AddContactError = "";
+        IsAddContactOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseAddContact()
+    {
+        AddContactError = "";
+        IsAddContactOpen = false;
+    }
+
+    [RelayCommand]
+    private void ToggleContactIdReveal()
+    {
+        if (!HasSelectedContact) return;
+        IsContactIdRevealed = !IsContactIdRevealed;
+    }
+
     [RelayCommand]
     private void AddContact()
     {
@@ -94,7 +204,6 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        // The address is optional, but host and port go together.
         int? port = null;
         if (host.Length > 0 || portText.Length > 0)
         {
@@ -115,21 +224,47 @@ public partial class MainViewModel : ViewModelBase
 
         ReloadContacts();
         NewContactId = NewContactName = NewContactHost = NewContactPort = AddContactError = "";
+        IsAddContactOpen = false;
     }
 
     private void ReloadContacts()
     {
         var selectedId = SelectedContact?.UserId;
         Contacts.Clear();
-        if (_chat is null) return;
+        if (_chat is null)
+        {
+            ApplyContactFilter();
+            return;
+        }
+
         foreach (var contact in _chat.GetContacts()) Contacts.Add(contact);
 
-        // Clearing the list drops the selection, so restore it
         SelectedContact = Contacts.FirstOrDefault(c => c.UserId == selectedId);
+        ApplyContactFilter();
     }
-    
+
+    private void ApplyContactFilter()
+    {
+        var query = ContactSearchText.Trim();
+        var matches = string.IsNullOrEmpty(query) ? Contacts
+            : Contacts.Where(c => c.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase));
+
+        _isFilteringContacts = true;
+        try
+        {
+            FilteredContacts.Clear();
+            foreach (var contact in matches) FilteredContacts.Add(contact);
+            SelectedListContact = SelectedContact is null ? null : FilteredContacts.FirstOrDefault(c => c.UserId == SelectedContact.UserId);
+        }
+        finally
+        {
+            _isFilteringContacts = false;
+        }
+    }
+
     partial void OnSelectedContactChanged(Contact? value)
     {
+        IsContactIdRevealed = false;
         LoadConversation();
         UpdateSyncState();
     }
@@ -139,8 +274,6 @@ public partial class MainViewModel : ViewModelBase
     private void OnSyncFinished(string contactId, int recovered)
     {
         UpdateSyncState();
-
-        // Restored messages need to show up, so reload the open conversation.
         if (recovered > 0 && SelectedContact?.UserId == contactId) LoadConversation();
     }
 
@@ -186,13 +319,12 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    // Called on a background thread by ChatService, so hop to the UI thread first.
     private void OnMessageReceived(Message message)
     {
         Dispatcher.UIThread.Post(() =>
         {
             if (SelectedContact is null || message.SenderId != SelectedContact.UserId) return;
-            if (Messages.Any(i => i.Id == message.Id)) return; // already loaded
+            if (Messages.Any(i => i.Id == message.Id)) return;
             Messages.Add(ToItem(message, new HashSet<Guid>()));
         });
     }

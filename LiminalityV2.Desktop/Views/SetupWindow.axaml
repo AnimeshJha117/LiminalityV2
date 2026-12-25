@@ -1,0 +1,72 @@
+﻿<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:LiminalityV2.Desktop.ViewModels"
+        x:Class="LiminalityV2.Desktop.Views.SetupWindow"
+        x:DataType="vm:SetupViewModel"
+        Title="Set up your identity" Width="560" Height="700"
+        WindowStartupLocation="CenterScreen" CanResize="False">
+    <ScrollViewer>
+        <StackPanel Margin="28" Spacing="12">
+
+            <!-- Choose -->
+            <StackPanel IsVisible="{Binding IsChoose}" Spacing="12">
+                <TextBlock Text="Welcome" FontSize="22" FontWeight="Bold"/>
+                <TextBlock TextWrapping="Wrap" Text="Your identity is made from passphrase and they are the only way to log in on a new device."/>
+                <TextBlock Text="{Binding ExistingNotice}" IsVisible="{Binding HasExisting}" Foreground="OrangeRed" TextWrapping="Wrap"/>
+                <Button Content="Create a new identity" Command="{Binding StartCreateCommand}"/>
+                <Button Content="Already have passphrase?" Command="{Binding StartRestoreCommand}"/>
+            </StackPanel>
+
+            <!-- Create -->
+            <StackPanel IsVisible="{Binding IsCreate}" Spacing="10">
+                <TextBlock Text="Your 8 words" FontSize="22" FontWeight="Bold"/>
+                <TextBlock TextWrapping="Wrap" Text="Store safely. They won't be shown again."/>
+                <ItemsControl ItemsSource="{Binding Words}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WordItem">
+                            <Grid ColumnDefinitions="40,*,Auto" Margin="0,2">
+                                <TextBlock Grid.Column="0" Text="{Binding Number}" Opacity="0.6" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Button Grid.Column="2" Content="↻" Command="{Binding RerollCommand}" IsVisible="{Binding CanReroll}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="Re-roll all 8 words" Command="{Binding RollAllCommand}"/>
+                <TextBlock TextWrapping="Wrap" Opacity="0.7" FontSize="12" Text="Swaps one word for a random one. Word 8 can't be swapped alone: it contains a check code and updates itself."/>
+                <Separator Margin="0,8"/>
+                <TextBlock Text="{Binding ConfirmPrompt}" TextWrapping="Wrap"/>
+                <TextBox Text="{Binding ConfirmInput}" Watermark="word word word"/>
+                <Button Content="Create my identity" Command="{Binding CreateCommand}"/>
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="OrangeRed"/>
+                <Button Content="Back" Command="{Binding BackCommand}"/>
+            </StackPanel>
+
+            <!-- Restore -->
+            <StackPanel IsVisible="{Binding IsRestore}" Spacing="10">
+                <TextBlock Text="Restore from your 8 words" FontSize="22" FontWeight="Bold"/>
+                <TextBlock TextWrapping="Wrap" Text="Type your 8 words in order, separated by spaces."/>
+                <TextBox Text="{Binding RestoreText}" AcceptsReturn="True" TextWrapping="Wrap" Height="90" Watermark="word word word word word word word word"/>
+                <Button Content="Check words" Command="{Binding CheckWordsCommand}"/>
+                <StackPanel IsVisible="{Binding HasCandidate}" Spacing="8">
+                    <TextBlock Text="Your ID starts with:" Opacity="0.7"/>
+                    <TextBlock Text="{Binding Fingerprint}" FontSize="22" FontWeight="SemiBold"/>
+                    <TextBlock TextWrapping="Wrap" Text="Does this match the fingerprint you wrote down? If not, a word is probably wrong."/>
+                    <Button Content="Yes, restore this identity" Command="{Binding ConfirmRestoreCommand}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="OrangeRed"/>
+                <Button Content="Back" Command="{Binding BackCommand}"/>
+            </StackPanel>
+
+            <!-- Done -->
+            <StackPanel IsVisible="{Binding IsDone}" Spacing="12">
+                <TextBlock Text="Your identity is ready" FontSize="22" FontWeight="Bold"/>
+                <TextBlock Text="Your fingerprint:" Opacity="0.7"/>
+                <TextBlock Text="{Binding Fingerprint}" FontSize="26" FontWeight="SemiBold"/>
+                <TextBlock TextWrapping="Wrap" Text="Write this fingerprint next to your 8 words. When you restore later, matching fingerprints prove you typed the words correctly."/>
+                <Button Content="Start" Command="{Binding FinishCommand}"/>
+            </StackPanel>
+            
+        </StackPanel>
+    </ScrollViewer>
+</Window>

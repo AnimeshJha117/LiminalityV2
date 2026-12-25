@@ -1,66 +1,221 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:LiminalityV2.Desktop.ViewModels"
+        xmlns:conv="using:LiminalityV2.Desktop.Converters"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:core="using:LiminalityV2.Core"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="680"
+        MinWidth="720" MinHeight="460"
         x:Class="LiminalityV2.Desktop.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
-        Title="LiminalityV2.Desktop">
+        Title="LiminalityV2">
 
     <Design.DataContext>
-        <!-- This only sets the DataContext for the previewer in an IDE,
-             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
         <vm:MainViewModel />
     </Design.DataContext>
 
-    <Grid ColumnDefinitions="340,*">
-    <ScrollViewer Grid.Column="0">
-        <StackPanel Margin="24" Spacing="8">
-            <TextBlock Text="Your ID (share this with your contact)" FontWeight="Bold"/>
-            <TextBox Text="{Binding MyId, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"/>
-            <Button Name="CopyButton" Content="Copy ID" Click="CopyButton_Click"/>
-            <TextBlock Text="{Binding Status, Mode=OneWay}" Opacity="0.7" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding RelayStatus}" Opacity="0.7"/>
+    <Window.Resources>
+        <conv:InitialsConverter x:Key="InitialsConverter"/>
+        <conv:UserColorConverter x:Key="UserColorConverter"/>
+        <conv:FileBitmapConverter x:Key="FileBitmapConverter"/>
+    </Window.Resources>
 
-            <Separator Margin="0,12"/>
+    <Window.Styles>
+        <Style Selector="Button.iconBtn">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="ListBox.contacts">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <Style Selector="ListBox.contacts ListBoxItem">
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="ListBox.messages">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+    </Window.Styles>
 
-            <TextBlock Text="Contacts" FontWeight="Bold"/>
-            <ListBox ItemsSource="{Binding Contacts}" SelectedItem="{Binding SelectedContact}" MinHeight="60" MaxHeight="200">
-                <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="core:Contact">
-                        <StackPanel>
-                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding UserId}" Opacity="0.6" FontSize="11" TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+    <Grid ColumnDefinitions="Auto,*,Auto">
 
-            <Separator Margin="0,12"/>
+        <!-- LEFT PANEL (Collapsible contacts + bottom user bar) -->
+        <Border Grid.Column="0"
+                Width="{Binding LeftPanelWidth}"
+                BorderBrush="#22808080"
+                BorderThickness="0,0,1,0"
+                Background="#14808080">
+            <Grid RowDefinitions="Auto,*,Auto">
 
-            <TextBlock Text="Add contact" FontWeight="Bold"/>
-            <TextBox Text="{Binding NewContactId}" Watermark="ID (64 characters)"/>
-            <TextBox Text="{Binding NewContactName}" Watermark="Name"/>
-            <Grid ColumnDefinitions="*,Auto,100" ColumnSpacing="8">
-                <TextBox Grid.Column="0" Text="{Binding NewContactHost}" Watermark="Host, e.g. 127.0.0.1"/>
-                <TextBlock Grid.Column="1" Text=":" VerticalAlignment="Center"/>
-                <TextBox Grid.Column="2" Text="{Binding NewContactPort}" Watermark="Port"/>
+                <!-- Top bar: search + add button + toggle -->
+                <StackPanel Grid.Row="0" Margin="8,10,8,6" Spacing="6">
+                    <!-- Expanded header -->
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" IsVisible="{Binding IsLeftPanelExpanded}">
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding ContactSearchText}"
+                                 Watermark="Search contacts"
+                                 VerticalContentAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="iconBtn"
+                                Command="{Binding OpenAddContactCommand}"
+                                ToolTip.Tip="Add contact">
+                            <PathIcon Width="16" Height="16" Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/>
+                        </Button>
+                        <Button Grid.Column="2" Classes="iconBtn"
+                                Command="{Binding ToggleLeftPanelCommand}"
+                                ToolTip.Tip="Collapse contacts">
+                            <PathIcon Width="16" Height="16" Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z"/>
+                        </Button>
+                    </Grid>
+
+                    <!-- Collapsed header -->
+                    <StackPanel Spacing="4" HorizontalAlignment="Center" IsVisible="{Binding IsLeftPanelCollapsed}">
+                        <Button Classes="iconBtn"
+                                Command="{Binding ToggleLeftPanelCommand}"
+                                ToolTip.Tip="Expand contacts">
+                            <PathIcon Width="16" Height="16" Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z"/>
+                        </Button>
+                        <Button Classes="iconBtn"
+                                Command="{Binding OpenAddContactCommand}"
+                                ToolTip.Tip="Add contact">
+                            <PathIcon Width="16" Height="16" Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Contacts list (no raw ID shown) -->
+                <ListBox Grid.Row="1"
+                         Classes="contacts"
+                         ItemsSource="{Binding FilteredContacts}"
+                         SelectedItem="{Binding SelectedListContact}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="core:Contact">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" ToolTip.Tip="{Binding DisplayName}">
+                                <Border Grid.Column="0"
+                                        Width="36" Height="36"
+                                        CornerRadius="18"
+                                        Background="{Binding UserId, Converter={StaticResource UserColorConverter}}"
+                                        HorizontalAlignment="Center">
+                                    <TextBlock Text="{Binding DisplayName, Converter={StaticResource InitialsConverter}}"
+                                               Foreground="White"
+                                               FontWeight="SemiBold"
+                                               FontSize="13"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding DisplayName}"
+                                           FontWeight="Medium"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           IsVisible="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).IsLeftPanelExpanded}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Bottom current user bar -->
+                <Border Grid.Row="2"
+                        BorderBrush="#22808080"
+                        BorderThickness="0,1,0,0"
+                        Padding="6">
+                    <Button Click="UserCard_Click"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Padding="6"
+                            CornerRadius="6"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            ToolTip.Tip="Profile &amp; Settings">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                            <Grid Grid.Column="0" Width="36" Height="36">
+                                <Border Width="36" Height="36"
+                                        CornerRadius="18"
+                                        ClipToBounds="True"
+                                        Background="{Binding MyId, Converter={StaticResource UserColorConverter}}">
+                                    <Panel>
+                                        <TextBlock Text="{Binding UiState.DisplayName, Converter={StaticResource InitialsConverter}}"
+                                                   Foreground="White"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="13"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"/>
+                                        <Image Source="{Binding UiState.AvatarPath, Converter={StaticResource FileBitmapConverter}}"
+                                               Stretch="UniformToFill"/>
+                                    </Panel>
+                                </Border>
+                                <Ellipse Width="12" Height="12"
+                                         Fill="#23A55A"
+                                         Stroke="#222222"
+                                         StrokeThickness="2"
+                                         HorizontalAlignment="Right"
+                                         VerticalAlignment="Bottom"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsVisible="{Binding IsLeftPanelExpanded}">
+                                <TextBlock Text="{Binding UiState.DisplayName}"
+                                           FontWeight="SemiBold"
+                                           FontSize="13"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding UiState.StatusText}"
+                                           FontSize="11"
+                                           Opacity="0.7"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                </Border>
             </Grid>
-            <Button Content="Add contact" Command="{Binding AddContactCommand}"/>
-            <TextBlock Text="{Binding AddContactError}" Foreground="OrangeRed" TextWrapping="Wrap"/>
-        </StackPanel>
-    </ScrollViewer>
+        </Border>
 
-        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto" Margin="12">
-            <TextBlock Grid.Row="0" Text="{Binding ChatTitle}" FontWeight="Bold" FontSize="16" Margin="0,0,0,8"/>
+        <!-- CENTER CHAT PANEL -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto">
 
-            <ListBox Grid.Row="1" Name="MessageList" ItemsSource="{Binding Messages}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <!-- Header -->
+            <Border Grid.Row="0"
+                    BorderBrush="#22808080"
+                    BorderThickness="0,0,0,1"
+                    Padding="16,10">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding ChatTitle}"
+                               FontWeight="SemiBold"
+                               FontSize="16"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+                    <Button Grid.Column="1" Classes="iconBtn"
+                            Command="{Binding ToggleRightPanelCommand}"
+                            IsEnabled="{Binding HasSelectedContact}"
+                            ToolTip.Tip="Toggle contact profile">
+                        <PathIcon Width="18" Height="18" Data="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z"/>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Message area -->
+            <ListBox Grid.Row="1"
+                     Name="MessageList"
+                     Classes="messages"
+                     ItemsSource="{Binding Messages}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     Padding="12,8">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:ChatItem">
-                        <Border Padding="10,6" CornerRadius="8" Background="#33808080" HorizontalAlignment="{Binding Alignment}" MaxWidth="420">
+                        <Border Padding="10,6"
+                                CornerRadius="8"
+                                Background="#33808080"
+                                HorizontalAlignment="{Binding Alignment}"
+                                MaxWidth="460">
                             <StackPanel>
                                 <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
                                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
@@ -73,23 +228,157 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
-            <TextBlock Grid.Row="2" Text="{Binding SendError}" Foreground="OrangeRed" TextWrapping="Wrap"/>
+            <TextBlock Grid.Row="2" Text="{Binding SendError}"
+                       Foreground="OrangeRed"
+                       TextWrapping="Wrap"
+                       Margin="14,0,14,4"/>
 
-            <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,8,0,0" IsEnabled="{Binding CanType}">
-                <TextBox Grid.Column="0" Text="{Binding DraftText}" Watermark="Type a message">
+            <!-- Bottom typing area -->
+            <Grid Grid.Row="3"
+                  ColumnDefinitions="*,Auto"
+                  ColumnSpacing="8"
+                  Margin="12,4,12,12"
+                  IsEnabled="{Binding CanType}">
+                <TextBox Grid.Column="0"
+                         Text="{Binding DraftText}"
+                         Watermark="Type a message"
+                         CornerRadius="10"
+                         Padding="12,8"
+                         VerticalContentAlignment="Center">
                     <TextBox.KeyBindings>
                         <KeyBinding Gesture="Enter" Command="{Binding SendCommand}"/>
                     </TextBox.KeyBindings>
                 </TextBox>
-                <Button Grid.Column="1" Content="Send" Command="{Binding SendCommand}"/>
+                <Button Grid.Column="1" Classes="iconBtn"
+                        Command="{Binding SendCommand}"
+                        ToolTip.Tip="Send"
+                        Padding="10">
+                    <PathIcon Width="18" Height="18" Data="M2,21L23,12L2,3V10L17,12L2,14V21Z"/>
+                </Button>
             </Grid>
         </Grid>
+
+        <!-- Syncing overlay -->
         <Border Grid.Column="1" Background="#B3000000" IsVisible="{Binding IsSyncing}">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
                 <TextBlock Text="Syncing messages…" FontSize="20" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center"/>
                 <ProgressBar IsIndeterminate="True" Width="180"/>
                 <TextBlock Text="Sending is paused for a moment." Foreground="White" Opacity="0.8" HorizontalAlignment="Center"/>
             </StackPanel>
+        </Border>
+
+        <!-- RIGHT PANEL -->
+        <Border Grid.Column="2"
+                Width="260"
+                IsVisible="{Binding IsRightPanelVisible}"
+                BorderBrush="#22808080"
+                BorderThickness="1,0,0,0"
+                Background="#14808080">
+            <Grid RowDefinitions="Auto,*">
+                <Border Grid.Row="0" BorderBrush="#22808080" BorderThickness="0,0,0,1" Padding="14,10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="Contact Profile" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="iconBtn"
+                                Command="{Binding ToggleRightPanelCommand}"
+                                ToolTip.Tip="Hide profile">
+                            <PathIcon Width="14" Height="14" Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <ScrollViewer Grid.Row="1">
+                    <StackPanel Margin="16" Spacing="14">
+                        <Border Width="72" Height="72"
+                                CornerRadius="36"
+                                Background="{Binding SelectedContact.UserId, Converter={StaticResource UserColorConverter}}"
+                                HorizontalAlignment="Center">
+                            <TextBlock Text="{Binding SelectedContact.DisplayName, Converter={StaticResource InitialsConverter}}"
+                                       Foreground="White"
+                                       FontWeight="Bold"
+                                       FontSize="26"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
+                        </Border>
+
+                        <TextBlock Text="{Binding SelectedContact.DisplayName}"
+                                   FontSize="18"
+                                   FontWeight="Bold"
+                                   HorizontalAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"/>
+
+                        <Separator/>
+
+                        <!-- Contact ID: hidden by default -->
+                        <StackPanel Spacing="6">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
+                                <TextBlock Grid.Column="0" Text="USER ID" FontSize="11" FontWeight="SemiBold" Opacity="0.65" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Classes="iconBtn" Click="CopyContactId_Click" ToolTip.Tip="Copy">
+                                    <PathIcon Width="14" Height="14" Data="M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z"/>
+                                </Button>
+                                <Button Grid.Column="2" Classes="iconBtn" Command="{Binding ToggleContactIdRevealCommand}"
+                                        ToolTip.Tip="{Binding ContactIdRevealTooltip}">
+                                    <Panel>
+                                        <PathIcon Width="15" Height="15" IsVisible="{Binding IsContactIdHidden}" Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z"/>
+                                        <PathIcon Width="15" Height="15" IsVisible="{Binding IsContactIdRevealed}"
+                                                  Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z"/>
+                                    </Panel>
+                                </Button>
+                            </Grid>
+                            <Border Background="#1E808080" CornerRadius="6" Padding="8,6">
+                                <SelectableTextBlock Text="{Binding DisplayedContactId}" FontSize="12" TextWrapping="Wrap" FontFamily="Consolas,monospace"/>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="DIRECT ADDRESS" FontSize="11" FontWeight="SemiBold" Opacity="0.65"/>
+                            <TextBlock Text="{Binding ContactAddressText}" FontSize="13" TextWrapping="Wrap"/>
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="ADDED" FontSize="11" FontWeight="SemiBold" Opacity="0.65"/>
+                            <TextBlock Text="{Binding ContactAddedText}" FontSize="13"/>
+                        </StackPanel>
+                        
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- ADD CONTACT MODAL -->
+        <Border Grid.ColumnSpan="3" Background="#99000000" IsVisible="{Binding IsAddContactOpen}">
+            <Border Width="400"
+                    Padding="22"
+                    CornerRadius="12"
+                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="#33808080"
+                    BorderThickness="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="Add contact" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="iconBtn" Command="{Binding CloseAddContactCommand}" ToolTip.Tip="Close">
+                            <PathIcon Width="14" Height="14" Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/>
+                        </Button>
+                    </Grid>
+                    
+                    <TextBox Text="{Binding NewContactId}" Watermark="ID (64 characters)"/>
+                    <TextBox Text="{Binding NewContactName}" Watermark="Name"/>
+                    <Grid ColumnDefinitions="*,Auto,100" ColumnSpacing="8">
+                        <TextBox Grid.Column="0" Text="{Binding NewContactHost}" Watermark="Host, e.g. 127.0.0.1"/>
+                        <TextBlock Grid.Column="1" Text=":" VerticalAlignment="Center"/>
+                        <TextBox Grid.Column="2" Text="{Binding NewContactPort}" Watermark="Port"/>
+                    </Grid>
+                    <TextBlock Text="{Binding AddContactError}" Foreground="OrangeRed" TextWrapping="Wrap"/>
+                    
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
+                        <Button Content="Cancel" Command="{Binding CloseAddContactCommand}"/>
+                        <Button Content="Add contact" Command="{Binding AddContactCommand}"/>
+                    </StackPanel>
+                    
+                </StackPanel>
+            </Border>
         </Border>
     </Grid>
 </Window>

@@ -15,4 +15,8 @@
     <ProjectReference Include="..\LiminalityV2.Core\LiminalityV2.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Passphrase\english.txt" />
+  </ItemGroup>
+
 </Project>

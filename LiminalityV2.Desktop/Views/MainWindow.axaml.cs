@@ -14,10 +14,15 @@ public partial class MainWindow : Window
         InitializeComponent();
     }
     
-    private async void CopyButton_Click(object? sender, RoutedEventArgs e)
+    private async void CopyContactId_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is MainViewModel vm && Clipboard is { } clipboard)
-            await clipboard.SetTextAsync(vm.MyId);
+        if (DataContext is MainViewModel vm && vm.SelectedContact is { } contact && Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(contact.UserId);
+    }
+
+    private void UserCard_Click(object? sender, RoutedEventArgs e)
+    {
+        
     }
     
     protected override void OnDataContextChanged(EventArgs e)
