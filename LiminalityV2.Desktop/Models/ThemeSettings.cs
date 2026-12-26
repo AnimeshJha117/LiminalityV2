@@ -11,6 +11,12 @@ public enum BackgroundFitMode
     UniformToFill
 }
 
+public enum BubbleAlignment
+{
+    Left,
+    Right
+}
+
 public sealed partial class BackgroundSettings : ObservableObject
 {
     [ObservableProperty] private string _imagePath = "";
@@ -19,6 +25,8 @@ public sealed partial class BackgroundSettings : ObservableObject
     [ObservableProperty] private double _blurRadius = 0.0;
     [ObservableProperty] private string _scrimColor = "#000000";
     [ObservableProperty] private double _scrimOpacity = 0.0;
+    [ObservableProperty] private double _leftPanelOpacity = 0.08;
+    [ObservableProperty] private double _rightPanelOpacity = 0.08;
 }
 
 public sealed partial class GlowSettings : ObservableObject
@@ -62,6 +70,7 @@ public sealed partial class TextStyleSettings : ObservableObject
 
 public sealed partial class BubbleStyleSettings : ObservableObject
 {
+    [ObservableProperty] private BubbleAlignment _alignment = BubbleAlignment.Right;
     [ObservableProperty] private string _backgroundColor = "#33808080";
     [ObservableProperty] private double _opacity = 1.0;
     [ObservableProperty] private double _cornerRadius = 8.0;
@@ -74,6 +83,19 @@ public sealed partial class BubbleStyleSettings : ObservableObject
     [ObservableProperty] private double _shadowOffsetX = 0.0;
     [ObservableProperty] private double _shadowOffsetY = 2.0;
     [ObservableProperty] private double _shadowOpacity = 0.35;
+
+    public void Normalize()
+    {
+        BackgroundColor ??= "#33808080";
+        Opacity = Math.Clamp(Opacity, 0.0, 1.0);
+        CornerRadius = Math.Clamp(CornerRadius, 0.0, 32.0);
+        BorderColor ??= "#00000000";
+        BorderThickness = Math.Clamp(BorderThickness, 0.0, 8.0);
+        ShadowColor ??= "#000000";
+        ShadowBlur = Math.Clamp(ShadowBlur, 0.0, 40.0);
+        ShadowSpread = Math.Clamp(ShadowSpread, -10.0, 20.0);
+        ShadowOpacity = Math.Clamp(ShadowOpacity, 0.0, 1.0);
+    }
 }
 
 public sealed partial class LayoutSettings : ObservableObject
@@ -93,8 +115,8 @@ public sealed partial class ThemeSettings : ObservableObject
     [ObservableProperty] private TextStyleSettings _receiverUsername = new() { FontSize = 12.0, FontWeight = "SemiBold" };
     [ObservableProperty] private TextStyleSettings _senderMessage = new() { FontSize = 14.0, FontWeight = "Normal" };
     [ObservableProperty] private TextStyleSettings _receiverMessage = new() { FontSize = 14.0, FontWeight = "Normal" };
-    [ObservableProperty] private BubbleStyleSettings _senderBubble = new();
-    [ObservableProperty] private BubbleStyleSettings _receiverBubble = new();
+    [ObservableProperty] private BubbleStyleSettings _senderBubble = new() { Alignment = BubbleAlignment.Right };
+    [ObservableProperty] private BubbleStyleSettings _receiverBubble = new() { Alignment = BubbleAlignment.Left };
     [ObservableProperty] private LayoutSettings _layout = new();
 
     public static ThemeSettings CreateDefault() => new();
@@ -107,6 +129,8 @@ public sealed partial class ThemeSettings : ObservableObject
         Background.Opacity = Math.Clamp(Background.Opacity, 0.0, 1.0);
         Background.BlurRadius = Math.Clamp(Background.BlurRadius, 0.0, 60.0);
         Background.ScrimOpacity = Math.Clamp(Background.ScrimOpacity, 0.0, 1.0);
+        Background.LeftPanelOpacity = Math.Clamp(Background.LeftPanelOpacity, 0.0, 1.0);
+        Background.RightPanelOpacity = Math.Clamp(Background.RightPanelOpacity, 0.0, 1.0);
 
         SenderUsername ??= new TextStyleSettings { FontSize = 12.0, FontWeight = "SemiBold" };
         ReceiverUsername ??= new TextStyleSettings { FontSize = 12.0, FontWeight = "SemiBold" };
@@ -117,8 +141,10 @@ public sealed partial class ThemeSettings : ObservableObject
         SenderMessage.Normalize();
         ReceiverMessage.Normalize();
 
-        SenderBubble ??= new BubbleStyleSettings();
-        ReceiverBubble ??= new BubbleStyleSettings();
+        SenderBubble ??= new BubbleStyleSettings { Alignment = BubbleAlignment.Right };
+        ReceiverBubble ??= new BubbleStyleSettings { Alignment = BubbleAlignment.Left };
+        SenderBubble.Normalize();
+        ReceiverBubble.Normalize();
         Layout ??= new LayoutSettings();
         Layout.TimestampFormat = string.IsNullOrWhiteSpace(Layout.TimestampFormat) ? "dd MMM HH:mm" : Layout.TimestampFormat;
     }

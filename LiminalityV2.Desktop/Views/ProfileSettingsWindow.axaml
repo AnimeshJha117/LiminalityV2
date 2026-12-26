@@ -1,0 +1,345 @@
+﻿<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:LiminalityV2.Desktop.ViewModels"
+        xmlns:conv="using:LiminalityV2.Desktop.Converters"
+        x:Class="LiminalityV2.Desktop.Views.ProfileSettingsWindow"
+        x:DataType="vm:ProfileSettingsViewModel"
+        Title="Profile &amp; Settings"
+        Width="540" Height="560"
+        MinWidth="460" MinHeight="420"
+        WindowStartupLocation="CenterOwner">
+
+    <Window.Resources>
+        <conv:InitialsConverter x:Key="InitialsConverter"/>
+        <conv:UserColorConverter x:Key="UserColorConverter"/>
+        <conv:FileBitmapConverter x:Key="FileBitmapConverter"/>
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="Button.iconBtn">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Styles>
+
+    <TabControl Margin="12">
+
+        <!-- PROFILE TAB -->
+        <TabItem Header="Profile">
+            <ScrollViewer>
+                <StackPanel Margin="12,16" Spacing="16">
+
+                    <!-- Avatar picker -->
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <Border Grid.Column="0"
+                                Width="72" Height="72"
+                                CornerRadius="36"
+                                ClipToBounds="True"
+                                Background="{Binding Main.MyId, Converter={StaticResource UserColorConverter}}">
+                            <Panel>
+                                <TextBlock Text="{Binding Main.UiState.DisplayName, Converter={StaticResource InitialsConverter}}"
+                                           Foreground="White"
+                                           FontWeight="Bold"
+                                           FontSize="26"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"/>
+                                <Image Source="{Binding Main.UiState.AvatarPath, Converter={StaticResource FileBitmapConverter}}"
+                                       Stretch="UniformToFill"/>
+                            </Panel>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
+                            <TextBlock Text="Profile Picture" FontWeight="SemiBold"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Choose image…" Click="ChooseAvatar_Click"/>
+                                <Button Content="Clear" Command="{Binding ClearAvatarCommand}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Local display name & status -->
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="DISPLAY NAME" FontSize="11" FontWeight="SemiBold" Opacity="0.65"/>
+                        <TextBox Text="{Binding Main.UiState.DisplayName}" Watermark="You"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button Content="Save profile" Command="{Binding SaveProfileCommand}"/>
+                        <TextBlock Text="{Binding ProfileMessage}" VerticalAlignment="Center" Opacity="0.75" FontSize="12"/>
+                    </StackPanel>
+
+                    <Separator/>
+
+                    <!-- Your User ID: hidden by default, Copy icon left of Reveal icon -->
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
+                            <TextBlock Grid.Column="0" Text="YOUR USER ID" FontSize="11" FontWeight="SemiBold" Opacity="0.65" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Classes="iconBtn"
+                                    Click="CopyMyId_Click"
+                                    ToolTip.Tip="Copy">
+                                <PathIcon Width="14" Height="14" Data="M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z"/>
+                            </Button>
+                            <Button Grid.Column="2" Classes="iconBtn"
+                                    Command="{Binding ToggleMyIdRevealCommand}"
+                                    ToolTip.Tip="{Binding MyIdRevealTooltip}">
+                                <Panel>
+                                    <PathIcon Width="15" Height="15"
+                                              IsVisible="{Binding IsMyIdHidden}"
+                                              Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z"/>
+                                    <PathIcon Width="15" Height="15"
+                                              IsVisible="{Binding IsMyIdRevealed}"
+                                              Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z"/>
+                                </Panel>
+                            </Button>
+                        </Grid>
+                        <Border Background="#1E808080" CornerRadius="6" Padding="8,6">
+                            <SelectableTextBlock Text="{Binding DisplayedMyId}"
+                                                 FontSize="12"
+                                                 TextWrapping="Wrap"
+                                                 FontFamily="Consolas,monospace"/>
+                        </Border>
+                    </StackPanel>
+
+                    <Separator/>
+
+                    <!-- Network / Relay info -->
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="NETWORK" FontSize="11" FontWeight="SemiBold" Opacity="0.65"/>
+                        <TextBlock Text="{Binding Main.Status}" Opacity="0.8" TextWrapping="Wrap" FontSize="12"/>
+                        <TextBlock Text="{Binding Main.RelayStatus}" Opacity="0.8" FontSize="12"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- SETTINGS / APPEARANCE TAB -->
+        <TabItem Header="Settings">
+            <ScrollViewer>
+                <StackPanel Margin="12,16" Spacing="14">
+                    <TextBlock Text="Theme Presets" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                               Text="Themes are stored separately from your profile."/>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Default" Command="{Binding ApplyDefaultPresetCommand}"/>
+                        <Button Content="Midnight Glow" Command="{Binding ApplyMidnightGlowPresetCommand}"/>
+                    </StackPanel>
+
+                    <Separator/>
+
+                    <TextBlock Text="JSON Preset Import / Export" FontSize="14" FontWeight="SemiBold"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Import JSON…" Click="ImportTheme_Click"/>
+                        <Button Content="Export JSON…" Click="ExportTheme_Click"/>
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding ThemeMessage}" Opacity="0.8" FontSize="12" TextWrapping="Wrap"/>
+
+                    <Separator/>
+
+                    <TextBlock Text="Background Image" FontSize="16" FontWeight="SemiBold"/>
+                    
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Choose image…" Click="ChooseBackground_Click"/>
+                        <Button Content="Clear" Command="{Binding ClearBackgroundImageCommand}"/>
+                    </StackPanel>
+                    
+                    <TextBlock Text="{Binding Main.Theme.Background.ImagePath}" FontSize="11" Opacity="0.6" TextTrimming="CharacterEllipsis"/>
+
+                    <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Fit mode" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Row="0" Grid.Column="1"
+                                  ItemsSource="{Binding FitModes}"
+                                  SelectedItem="{Binding Main.Theme.Background.FitMode}"
+                                  HorizontalAlignment="Stretch"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Opacity" VerticalAlignment="Center"/>
+                        
+                        <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                            <Slider Grid.Column="0" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding Main.Theme.Background.Opacity}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Main.Theme.Background.Opacity, StringFormat={}{0:P0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                        </Grid>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Blur radius" VerticalAlignment="Center"/>
+                        
+                        <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                            <Slider Grid.Column="0" Minimum="0" Maximum="40" TickFrequency="1" Value="{Binding Main.Theme.Background.BlurRadius}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Main.Theme.Background.BlurRadius, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                        </Grid>
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Scrim color (hex)" VerticalAlignment="Center"/>
+                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Main.Theme.Background.ScrimColor}" Watermark="#000000"/>
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Scrim opacity" VerticalAlignment="Center"/>
+                        <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                            <Slider Grid.Column="0" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding Main.Theme.Background.ScrimOpacity}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Main.Theme.Background.ScrimOpacity, StringFormat={}{0:P0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                        </Grid>
+                        
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Left panel opacity" VerticalAlignment="Center"/>
+                        <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                            <Slider Grid.Column="0" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding Main.Theme.Background.LeftPanelOpacity}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Main.Theme.Background.LeftPanelOpacity, StringFormat={}{0:P0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                        </Grid>
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="Right panel opacity" VerticalAlignment="Center"/>
+                        <Grid Grid.Row="6" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                            <Slider Grid.Column="0" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding Main.Theme.Background.RightPanelOpacity}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Main.Theme.Background.RightPanelOpacity, StringFormat={}{0:P0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                        </Grid>
+                    </Grid>
+
+                                        <Expander Header="Sender Bubble (You)" HorizontalAlignment="Stretch">
+                        <StackPanel Spacing="10" Margin="0,6,0,0">
+                            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Alignment" VerticalAlignment="Center"/>
+                                <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding AlignmentModes}" SelectedItem="{Binding Main.Theme.SenderBubble.Alignment}" HorizontalAlignment="Stretch"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Background (hex)" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.BackgroundColor}" Watermark="#33808080"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Opacity" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding Main.Theme.SenderBubble.Opacity}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.Opacity, StringFormat={}{0:P0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Corner radius" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="0" Maximum="24" TickFrequency="1" Value="{Binding Main.Theme.SenderBubble.CornerRadius}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.CornerRadius, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Border color (hex)" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.BorderColor}" Watermark="#00000000"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Border thickness" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="0" Maximum="6" TickFrequency="0.5" Value="{Binding Main.Theme.SenderBubble.BorderThickness}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.BorderThickness, StringFormat={}{0:0.#}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <CheckBox Grid.Row="6" Grid.ColumnSpan="2" Content="Box shadow" IsChecked="{Binding Main.Theme.SenderBubble.ShadowEnabled}"/>
+                            </Grid>
+
+                            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8"
+                                  IsVisible="{Binding Main.Theme.SenderBubble.ShadowEnabled}">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Shadow color" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.ShadowColor}" Watermark="#000000"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Shadow blur" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="0" Maximum="40" Value="{Binding Main.Theme.SenderBubble.ShadowBlur}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.ShadowBlur, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Shadow spread" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="-10" Maximum="20" Value="{Binding Main.Theme.SenderBubble.ShadowSpread}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.ShadowSpread, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Offset X" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="-20" Maximum="20" Value="{Binding Main.Theme.SenderBubble.ShadowOffsetX}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.ShadowOffsetX, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Offset Y" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="-20" Maximum="20" Value="{Binding Main.Theme.SenderBubble.ShadowOffsetY}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.ShadowOffsetY, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Shadow opacity" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding Main.Theme.SenderBubble.ShadowOpacity}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.SenderBubble.ShadowOpacity, StringFormat={}{0:P0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
+
+                    <Expander Header="Receiver Bubble (Contact)" HorizontalAlignment="Stretch">
+                        <StackPanel Spacing="10" Margin="0,6,0,0">
+                            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Alignment" VerticalAlignment="Center"/>
+                                <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding AlignmentModes}" SelectedItem="{Binding Main.Theme.ReceiverBubble.Alignment}" HorizontalAlignment="Stretch"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Background (hex)" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.BackgroundColor}" Watermark="#33808080"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Opacity" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding Main.Theme.ReceiverBubble.Opacity}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.Opacity, StringFormat={}{0:P0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Corner radius" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="0" Maximum="24" TickFrequency="1" Value="{Binding Main.Theme.ReceiverBubble.CornerRadius}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.CornerRadius, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Border color (hex)" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.BorderColor}" Watermark="#00000000"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Border thickness" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="0" Maximum="6" TickFrequency="0.5" Value="{Binding Main.Theme.ReceiverBubble.BorderThickness}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.BorderThickness, StringFormat={}{0:0.#}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <CheckBox Grid.Row="6" Grid.ColumnSpan="2" Content="Box shadow" IsChecked="{Binding Main.Theme.ReceiverBubble.ShadowEnabled}"/>
+                            </Grid>
+
+                            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8"
+                                  IsVisible="{Binding Main.Theme.ReceiverBubble.ShadowEnabled}">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Shadow color" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.ShadowColor}" Watermark="#000000"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Shadow blur" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="0" Maximum="40" Value="{Binding Main.Theme.ReceiverBubble.ShadowBlur}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.ShadowBlur, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Shadow spread" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="-10" Maximum="20" Value="{Binding Main.Theme.ReceiverBubble.ShadowSpread}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.ShadowSpread, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Offset X" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="-20" Maximum="20" Value="{Binding Main.Theme.ReceiverBubble.ShadowOffsetX}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.ShadowOffsetX, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Offset Y" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="-20" Maximum="20" Value="{Binding Main.Theme.ReceiverBubble.ShadowOffsetY}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.ShadowOffsetY, StringFormat={}{0:0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Shadow opacity" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,44" ColumnSpacing="8">
+                                    <Slider Grid.Column="0" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding Main.Theme.ReceiverBubble.ShadowOpacity}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Main.Theme.ReceiverBubble.ShadowOpacity, StringFormat={}{0:P0}}" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
+                    
+                    <Button Content="Save theme" Command="{Binding SaveThemeCommand}" HorizontalAlignment="Left"/>
+
+                    <Separator/>
+
+                    <TextBlock Opacity="0.65" FontSize="12" TextWrapping="Wrap" Text="Username and message font, color, glow, and drop shadow controls"/>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+    </TabControl>
+</Window>

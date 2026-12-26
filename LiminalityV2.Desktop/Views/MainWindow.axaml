@@ -20,6 +20,16 @@
         <conv:InitialsConverter x:Key="InitialsConverter"/>
         <conv:UserColorConverter x:Key="UserColorConverter"/>
         <conv:FileBitmapConverter x:Key="FileBitmapConverter"/>
+        <conv:BackgroundFitModeConverter x:Key="BackgroundFitModeConverter"/>
+        <conv:ColorBrushConverter x:Key="ColorBrushConverter"/>
+        <conv:BlurEffectConverter x:Key="BlurEffectConverter"/>
+        <conv:RelayDotBrushConverter x:Key="RelayDotBrushConverter"/>
+        <conv:BubbleAlignmentConverter x:Key="BubbleAlignmentConverter"/>
+        <conv:BubbleBrushConverter x:Key="BubbleBrushConverter"/>
+        <conv:BubbleBorderBrushConverter x:Key="BubbleBorderBrushConverter"/>
+        <conv:BubbleBorderThicknessConverter x:Key="BubbleBorderThicknessConverter"/>
+        <conv:BubbleCornerRadiusConverter x:Key="BubbleCornerRadiusConverter"/>
+        <conv:BubbleBoxShadowConverter x:Key="BubbleBoxShadowConverter"/>
     </Window.Resources>
 
     <Window.Styles>
@@ -41,21 +51,61 @@
             <Setter Property="Margin" Value="0,1"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         </Style>
+        <Style Selector="ListBox.contacts.collapsed ListBoxItem">
+            <Setter Property="Padding" Value="0,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="ListBox.contacts Grid.contactRow">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="ListBox.contacts.collapsed Grid.contactRow">
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.userCard">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        </Style>
+        <Style Selector="Button.userCard.collapsed">
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
         <Style Selector="ListBox.messages">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
         </Style>
+        <Style Selector="ListBox.messages ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="4,3"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="ListBox.messages ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="ListBox.messages ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
     </Window.Styles>
 
-    <Grid ColumnDefinitions="Auto,*,Auto">
+    <Panel ClipToBounds="True">
+        <Image Source="{Binding Theme.Background.ImagePath, Converter={StaticResource FileBitmapConverter}}"
+               Stretch="{Binding Theme.Background.FitMode, Converter={StaticResource BackgroundFitModeConverter}}"
+               Opacity="{Binding Theme.Background.Opacity}"
+               Effect="{Binding Theme.Background.BlurRadius, Converter={StaticResource BlurEffectConverter}}"
+               IsHitTestVisible="False"/>
+        <Border Background="{Binding Theme.Background.ScrimColor, Converter={StaticResource ColorBrushConverter}}"
+                Opacity="{Binding Theme.Background.ScrimOpacity}"
+                IsHitTestVisible="False"/>
 
-        <!-- LEFT PANEL (Collapsible contacts + bottom user bar) -->
-        <Border Grid.Column="0"
-                Width="{Binding LeftPanelWidth}"
-                BorderBrush="#22808080"
-                BorderThickness="0,0,1,0"
-                Background="#14808080">
-            <Grid RowDefinitions="Auto,*,Auto">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+
+            <!-- LEFT PANEL -->
+            <Border Grid.Column="0"
+                    Width="{Binding LeftPanelWidth}"
+                    BorderBrush="#22808080"
+                    BorderThickness="0,0,1,0">
+                <Panel>
+                    <Border Background="#808080"
+                            Opacity="{Binding Theme.Background.LeftPanelOpacity}"
+                            IsHitTestVisible="False"/>
+                    <Grid RowDefinitions="Auto,*,Auto">
 
                 <!-- Top bar: search + add button + toggle -->
                 <StackPanel Grid.Row="0" Margin="8,10,8,6" Spacing="6">
@@ -95,11 +145,12 @@
                 <!-- Contacts list (no raw ID shown) -->
                 <ListBox Grid.Row="1"
                          Classes="contacts"
+                         Classes.collapsed="{Binding IsLeftPanelCollapsed}"
                          ItemsSource="{Binding FilteredContacts}"
                          SelectedItem="{Binding SelectedListContact}">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="core:Contact">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" ToolTip.Tip="{Binding DisplayName}">
+                            <Grid Classes="contactRow" ColumnDefinitions="Auto,*" ToolTip.Tip="{Binding DisplayName}">
                                 <Border Grid.Column="0"
                                         Width="36" Height="36"
                                         CornerRadius="18"
@@ -113,6 +164,7 @@
                                                VerticalAlignment="Center"/>
                                 </Border>
                                 <TextBlock Grid.Column="1"
+                                           Margin="10,0,0,0"
                                            Text="{Binding DisplayName}"
                                            FontWeight="Medium"
                                            VerticalAlignment="Center"
@@ -129,14 +181,15 @@
                         BorderThickness="0,1,0,0"
                         Padding="6">
                     <Button Click="UserCard_Click"
+                            Classes="userCard"
+                            Classes.collapsed="{Binding IsLeftPanelCollapsed}"
                             Background="Transparent"
                             BorderThickness="0"
                             Padding="6"
                             CornerRadius="6"
                             HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Left"
                             ToolTip.Tip="Profile &amp; Settings">
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Grid ColumnDefinitions="Auto,*">
                             <Grid Grid.Column="0" Width="36" Height="36">
                                 <Border Width="36" Height="36"
                                         CornerRadius="18"
@@ -154,20 +207,21 @@
                                     </Panel>
                                 </Border>
                                 <Ellipse Width="12" Height="12"
-                                         Fill="#23A55A"
+                                         Fill="{Binding IsRelayConnected, Converter={StaticResource RelayDotBrushConverter}}"
                                          Stroke="#222222"
                                          StrokeThickness="2"
                                          HorizontalAlignment="Right"
                                          VerticalAlignment="Bottom"/>
                             </Grid>
                             <StackPanel Grid.Column="1"
+                                        Margin="10,0,0,0"
                                         VerticalAlignment="Center"
                                         IsVisible="{Binding IsLeftPanelExpanded}">
                                 <TextBlock Text="{Binding UiState.DisplayName}"
                                            FontWeight="SemiBold"
                                            FontSize="13"
                                            TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding UiState.StatusText}"
+                                <TextBlock Text="{Binding RelayStatusShort}"
                                            FontSize="11"
                                            Opacity="0.7"
                                            TextTrimming="CharacterEllipsis"/>
@@ -175,11 +229,13 @@
                         </Grid>
                     </Button>
                 </Border>
-            </Grid>
+                    </Grid>
+                </Panel>
         </Border>
-
-        <!-- CENTER CHAT PANEL -->
-        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto">
+            
+            <!-- CENTER CHAT PANEL -->
+            <Panel Grid.Column="1">
+                <Grid RowDefinitions="Auto,*,Auto,Auto">
 
             <!-- Header -->
             <Border Grid.Row="0"
@@ -211,11 +267,65 @@
                      Padding="12,8">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:ChatItem">
-                        <Border Padding="10,6"
-                                CornerRadius="8"
-                                Background="#33808080"
-                                HorizontalAlignment="{Binding Alignment}"
+                                                <Border Padding="10,6"
+                                Margin="0,2"
                                 MaxWidth="460">
+                            <Border.HorizontalAlignment>
+                                <MultiBinding Converter="{StaticResource BubbleAlignmentConverter}">
+                                    <Binding Path="IsMine"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment"/>
+                                </MultiBinding>
+                            </Border.HorizontalAlignment>
+                            <Border.Background>
+                                <MultiBinding Converter="{StaticResource BubbleBrushConverter}">
+                                    <Binding Path="IsMine"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.BackgroundColor"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Opacity"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BackgroundColor"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Opacity"/>
+                                </MultiBinding>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <MultiBinding Converter="{StaticResource BubbleBorderBrushConverter}">
+                                    <Binding Path="IsMine"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.BorderColor"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BorderColor"/>
+                                </MultiBinding>
+                            </Border.BorderBrush>
+                            <Border.BorderThickness>
+                                <MultiBinding Converter="{StaticResource BubbleBorderThicknessConverter}">
+                                    <Binding Path="IsMine"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.BorderThickness"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BorderThickness"/>
+                                </MultiBinding>
+                            </Border.BorderThickness>
+                            <Border.CornerRadius>
+                                <MultiBinding Converter="{StaticResource BubbleCornerRadiusConverter}">
+                                    <Binding Path="IsMine"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.CornerRadius"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.CornerRadius"/>
+                                </MultiBinding>
+                            </Border.CornerRadius>
+                            <Border.BoxShadow>
+                                <MultiBinding Converter="{StaticResource BubbleBoxShadowConverter}">
+                                    <Binding Path="IsMine"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowEnabled"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowColor"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowBlur"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowSpread"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowOffsetX"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowOffsetY"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowOpacity"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowEnabled"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowColor"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowBlur"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowSpread"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOffsetX"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOffsetY"/>
+                                    <Binding Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOpacity"/>
+                                </MultiBinding>
+                            </Border.BoxShadow>
                             <StackPanel>
                                 <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
                                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
@@ -259,32 +369,37 @@
         </Grid>
 
         <!-- Syncing overlay -->
-        <Border Grid.Column="1" Background="#B3000000" IsVisible="{Binding IsSyncing}">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+            <Border Background="#B3000000" IsVisible="{Binding IsSyncing}">
+            
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
                 <TextBlock Text="Syncing messages…" FontSize="20" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center"/>
                 <ProgressBar IsIndeterminate="True" Width="180"/>
                 <TextBlock Text="Sending is paused for a moment." Foreground="White" Opacity="0.8" HorizontalAlignment="Center"/>
-            </StackPanel>
-        </Border>
-
+                </StackPanel>
+            </Border>
+        </Panel>
+        
         <!-- RIGHT PANEL -->
         <Border Grid.Column="2"
-                Width="260"
+                Width="270"
                 IsVisible="{Binding IsRightPanelVisible}"
                 BorderBrush="#22808080"
-                BorderThickness="1,0,0,0"
-                Background="#14808080">
-            <Grid RowDefinitions="Auto,*">
-                <Border Grid.Row="0" BorderBrush="#22808080" BorderThickness="0,0,0,1" Padding="14,10">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="Contact Profile" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <Button Grid.Column="1" Classes="iconBtn"
-                                Command="{Binding ToggleRightPanelCommand}"
-                                ToolTip.Tip="Hide profile">
-                            <PathIcon Width="14" Height="14" Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/>
-                        </Button>
-                    </Grid>
-                </Border>
+                BorderThickness="1,0,0,0">
+            <Panel>
+                <Border Background="#808080"
+                        Opacity="{Binding Theme.Background.RightPanelOpacity}"
+                        IsHitTestVisible="False"/>
+                <Grid RowDefinitions="Auto,*">
+                    <Border Grid.Row="0" BorderBrush="#22808080" BorderThickness="0,0,0,1" Padding="14,10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" Text="Contact Profile" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Classes="iconBtn"
+                                    Command="{Binding ToggleRightPanelCommand}"
+                                    ToolTip.Tip="Hide profile">
+                                <PathIcon Width="14" Height="14" Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/>
+                            </Button>
+                        </Grid>
+                    </Border>
 
                 <ScrollViewer Grid.Row="1">
                     <StackPanel Margin="16" Spacing="14">
@@ -339,13 +454,13 @@
                             <TextBlock Text="ADDED" FontSize="11" FontWeight="SemiBold" Opacity="0.65"/>
                             <TextBlock Text="{Binding ContactAddedText}" FontSize="13"/>
                         </StackPanel>
-                        
                     </StackPanel>
                 </ScrollViewer>
-            </Grid>
+                </Grid>
+            </Panel>
         </Border>
 
-        <!-- ADD CONTACT MODAL -->
+        <!-- ADD CONTACT -->
         <Border Grid.ColumnSpan="3" Background="#99000000" IsVisible="{Binding IsAddContactOpen}">
             <Border Width="400"
                     Padding="22"
@@ -381,4 +496,5 @@
             </Border>
         </Border>
     </Grid>
+        </Panel>
 </Window>

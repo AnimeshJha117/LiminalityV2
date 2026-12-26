@@ -9,6 +9,7 @@ namespace LiminalityV2.Desktop.Views;
 
 public partial class MainWindow : Window
 {
+    private ProfileSettingsWindow? _settingsWindow;
     public MainWindow()
     {
         InitializeComponent();
@@ -22,7 +23,20 @@ public partial class MainWindow : Window
 
     private void UserCard_Click(object? sender, RoutedEventArgs e)
     {
-        
+        if (DataContext is not MainViewModel vm) return;
+
+        if (_settingsWindow is { IsVisible: true })
+        {
+            _settingsWindow.Activate();
+            return;
+        }
+
+        _settingsWindow = new ProfileSettingsWindow
+        {
+            DataContext = new ProfileSettingsViewModel(vm)
+        };
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show(this);
     }
     
     protected override void OnDataContextChanged(EventArgs e)

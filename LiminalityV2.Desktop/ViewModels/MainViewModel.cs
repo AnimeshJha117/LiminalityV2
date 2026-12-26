@@ -20,7 +20,7 @@ public partial class MainViewModel : ViewModelBase
     public string Status { get; } = "";
     public ThemeService? ThemeService { get; }
     public UiStateService? UiStateService { get; }
-    public ThemeSettings Theme { get; }
+    [ObservableProperty] private ThemeSettings _theme;
     public UiState UiState { get; }
 
     private readonly ChatService? _chat;
@@ -40,6 +40,8 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _addContactError = "";
     [ObservableProperty] private bool _isAddContactOpen;
     [ObservableProperty] private string _relayStatus = "";
+    [ObservableProperty] private bool _isRelayConnected;
+    [ObservableProperty] private string _relayStatusShort = "Local only";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLeftPanelExpanded))]
@@ -333,6 +335,8 @@ public partial class MainViewModel : ViewModelBase
     {
         if (_chat is null) return;
 
+        IsRelayConnected = _chat.HasRelay && _chat.RelayConnected;
+        RelayStatusShort = !_chat.HasRelay ? "Local only" : _chat.RelayConnected ? "Relay connected" : "Connecting…";
         RelayStatus = !_chat.HasRelay ? "Relay: not configured" : _chat.RelayConnected ? "Relay connected" : "Relay: connecting…";
         UpdateSyncState();
 
