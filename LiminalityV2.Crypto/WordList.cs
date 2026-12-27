@@ -20,6 +20,9 @@ public static class WordList
         if (words.Length != 2048 || words.Distinct().Count() != 2048)
             throw new InvalidDataException("The word list must contain 2048 distinct words.");
         
+        if (!words.All(w => w.Length > 0 && w.All(c => c is >= 'a' and <= 'z')))
+            throw new InvalidDataException("Every word in the word list must contain only lowercase a-z letters.");
+        
         return words;
     }
 }

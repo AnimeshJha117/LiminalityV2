@@ -17,6 +17,12 @@ public static class MessageSigner
 
         return unsigned with { Signature = sender.Sign(unsigned.GetSignableBytes()) };
     }
+    
+    public static Message Resign(Identity sender, Message original, long newSequence)
+    {
+        var updated = original with { Sequence = newSequence, Signature = Array.Empty<byte>() };
+        return updated with { Signature = sender.Sign(updated.GetSignableBytes()) };
+    }
 
     public static bool Verify(Message message)
     {

@@ -258,6 +258,8 @@ public class ChatServiceTests
 
         var announced = 0;
         bob.Chat.MessageReceived += _ => Interlocked.Increment(ref announced);
+        var notified = 0;
+        bob.Chat.NewMessage += _ => Interlocked.Increment(ref notified);
         bob.Chat.AddContact(alice.Id, "Alice", "127.0.0.1", alice.Chat.ListenPort);
 
         Assert.Equal(3, await finished.Task.WaitAsync(TimeSpan.FromSeconds(10)));
@@ -265,6 +267,7 @@ public class ChatServiceTests
         var restored = bob.Chat.GetConversation(alice.Id);
         Assert.Equal(new long[] { 1, 2, 3 }, restored.Select(m => m.Sequence));
         Assert.All(restored, m => Assert.True(MessageSigner.Verify(m)));
+        Assert.Equal(0, notified); // a first-time restore is not "news"
     }
 
     [Fact]

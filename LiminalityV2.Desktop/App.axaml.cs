@@ -26,6 +26,8 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // The app only quits when asked to, not when the last window closes.
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var args = desktop.Args ?? Array.Empty<string>();
             var store = AppHost.OpenIdentityStore(args);
 
@@ -59,15 +61,68 @@ public partial class App : Application
         setupWindow.Close();
     }
 
-    private static void ShowMain(IClassicDesktopStyleApplicationLifetime desktop, string[] args, Identity identity, bool show)
+        private static void ShowMain(IClassicDesktopStyleApplicationLifetime desktop, string[] args, Identity identity, bool show)
     {
         var host = AppHost.Create(args, identity);
-        desktop.Exit += (_, _) => Task.Run(() => host.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(5));
 
         var themeService = new ThemeService(host.DataDir);
         var uiStateService = new UiStateService(host.DataDir);
-        var main = new MainWindow { DataContext = new MainViewModel(host.Chat, host.ListenInfo, themeService, uiStateService) };
+        var viewModel = new MainViewModel(host.Chat, host.ListenInfo, themeService, uiStateService);
+        var main = new MainWindow { DataContext = viewModel };
+
+        // The X button hides the window to the tray instead of quitting, so the app keeps
+        // receiving messages. The tray menu's Exit (or Windows shutting down) really closes it.
+        main.Closing += (_, e) =>
+        {
+            if (e.CloseReason != WindowCloseReason.WindowClosing) return;
+            e.Cancel = true;
+            viewModel.SetWindowActive(false);
+            main.Hide();
+        };
         desktop.MainWindow = main;
+
+        var tray = CreateTrayIcon(desktop, main, viewModel);
+        desktop.Exit += (_, _) =>
+        {
+            tray.Dispose();
+            Task.Run(() => host.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(5));
+        };
+
         if (show) main.Show();
+    }
+
+    private static void RestoreWindow(Window window)
+    {
+        if (!window.IsVisible) window.Show();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
+    }
+
+    private static TrayIcon CreateTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, MainWindow main, MainViewModel viewModel)
+    {
+        var open = new NativeMenuItem("Open LiminalityV2");
+        open.Click += (_, _) => RestoreWindow(main);
+        var exit = new NativeMenuItem("Exit");
+        exit.Click += (_, _) => desktop.Shutdown();
+
+        var tray = new TrayIcon
+        {
+            Icon = main.Icon,
+            ToolTipText = "LiminalityV2",
+            Menu = new NativeMenu { open, exit },
+            IsVisible = true
+        };
+        
+        tray.Clicked += (_, _) => RestoreWindow(main);
+        TrayIcon.SetIcons(Application.Current!, new TrayIcons { tray });
+
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(MainViewModel.TotalUnread)) return;
+            tray.ToolTipText = viewModel.TotalUnread > 0
+                ? $"LiminalityV2 ({viewModel.TotalUnread} unread)" : "LiminalityV2";
+        };
+        
+        return tray;
     }
 }

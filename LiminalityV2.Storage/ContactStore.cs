@@ -40,9 +40,7 @@ public sealed class ContactStore : IContactDirectory
         if (!Contact.IsValidUserId(id))
             throw new ArgumentException("Invalid user id.", nameof(contact));
 
-        var name = contact.DisplayName.Trim();
-        if (name.Length == 0 || name.Length > MaxNameLength)
-            throw new ArgumentException("Display name must be 1-64 characters.", nameof(contact));
+        var name = NormalizeName(contact.DisplayName, nameof(contact));
 
         using var connection = Open();
         using var command = connection.CreateCommand();
@@ -85,6 +83,29 @@ public sealed class ContactStore : IContactDirectory
         return command.ExecuteNonQuery() == 1;
     }
 
+    // False if there is no such contact. Throws if the name is empty or longer than 64 characters.
+    public bool UpdateName(string userId, string displayName)
+    {
+        var name = NormalizeName(displayName, nameof(displayName));
+
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Contacts SET DisplayName = $name WHERE UserId = $id;";
+        command.Parameters.AddWithValue("$id", userId.ToLowerInvariant());
+        command.Parameters.AddWithValue("$name", name);
+
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    private static string NormalizeName(string name, string parameterName)
+    {
+        var trimmed = name.Trim();
+        if (trimmed.Length == 0 || trimmed.Length > MaxNameLength)
+            throw new ArgumentException("Display name must be 1-64 characters.", parameterName);
+        
+        return trimmed;
+    }
+    
     private List<Contact> Query(string clause, params (string name, object value)[] args)
     {
         using var connection = Open();

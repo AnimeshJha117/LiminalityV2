@@ -2,6 +2,5 @@
 
 public interface IMessageTransport
 {
-    // Returns true only if the peer acknowledged receipt.
-    Task<bool> SendAsync(Message message, CancellationToken ct = default);
+    Task<SendResult> SendAsync(Message message, CancellationToken ct = default);
 }

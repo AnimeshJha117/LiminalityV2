@@ -110,20 +110,20 @@
                 <!-- Top bar: search + add button + toggle -->
                 <StackPanel Grid.Row="0" Margin="8,10,8,6" Spacing="6">
                     <!-- Expanded header -->
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" IsVisible="{Binding IsLeftPanelExpanded}">
-                        <TextBox Grid.Column="0"
-                                 Text="{Binding ContactSearchText}"
-                                 Watermark="Search contacts"
-                                 VerticalContentAlignment="Center"/>
-                        <Button Grid.Column="1" Classes="iconBtn"
-                                Command="{Binding OpenAddContactCommand}"
-                                ToolTip.Tip="Add contact">
-                            <PathIcon Width="16" Height="16" Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/>
-                        </Button>
-                        <Button Grid.Column="2" Classes="iconBtn"
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4" IsVisible="{Binding IsLeftPanelExpanded}">
+                        <Button Grid.Column="0" Classes="iconBtn"
                                 Command="{Binding ToggleLeftPanelCommand}"
                                 ToolTip.Tip="Collapse contacts">
                             <PathIcon Width="16" Height="16" Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z"/>
+                        </Button>
+                        <TextBox Grid.Column="1"
+                                 Text="{Binding ContactSearchText}"
+                                 Watermark="Search contacts"
+                                 VerticalContentAlignment="Center"/>
+                        <Button Grid.Column="2" Classes="iconBtn"
+                                Command="{Binding OpenAddContactCommand}"
+                                ToolTip.Tip="Add contact">
+                            <PathIcon Width="16" Height="16" Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/>
                         </Button>
                     </Grid>
 
@@ -149,20 +149,28 @@
                          ItemsSource="{Binding FilteredContacts}"
                          SelectedItem="{Binding SelectedListContact}">
                     <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="core:Contact">
+                                                
+                        <DataTemplate x:DataType="vm:ContactItem">
                             <Grid Classes="contactRow" ColumnDefinitions="Auto,*" ToolTip.Tip="{Binding DisplayName}">
-                                <Border Grid.Column="0"
-                                        Width="36" Height="36"
-                                        CornerRadius="18"
-                                        Background="{Binding UserId, Converter={StaticResource UserColorConverter}}"
-                                        HorizontalAlignment="Center">
-                                    <TextBlock Text="{Binding DisplayName, Converter={StaticResource InitialsConverter}}"
-                                               Foreground="White"
-                                               FontWeight="SemiBold"
-                                               FontSize="13"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center"/>
-                                </Border>
+                                <Grid Grid.Column="0" Width="36" Height="36" HorizontalAlignment="Center">
+                                    <Border CornerRadius="18"
+                                            Background="{Binding UserId, Converter={StaticResource UserColorConverter}}">
+                                        <TextBlock Text="{Binding DisplayName, Converter={StaticResource InitialsConverter}}"
+                                                   Foreground="White"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="13"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Border IsVisible="{Binding HasUnread}"
+                                            Background="#E5484D"
+                                            MinWidth="16" Height="16" CornerRadius="8" Padding="4,0"
+                                            HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                        <TextBlock Text="{Binding UnreadText}"
+                                                   Foreground="White" FontSize="10" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </Grid>
                                 <TextBlock Grid.Column="1"
                                            Margin="10,0,0,0"
                                            Text="{Binding DisplayName}"
@@ -172,6 +180,7 @@
                                            IsVisible="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).IsLeftPanelExpanded}"/>
                             </Grid>
                         </DataTemplate>
+                        
                     </ListBox.ItemTemplate>
                 </ListBox>
 
@@ -415,12 +424,35 @@
                                        VerticalAlignment="Center"/>
                         </Border>
 
-                        <TextBlock Text="{Binding SelectedContact.DisplayName}"
-                                   FontSize="18"
-                                   FontWeight="Bold"
-                                   HorizontalAlignment="Center"
-                                   TextWrapping="Wrap"
-                                   TextAlignment="Center"/>
+                        <!-- Contact name, with rename -->
+                        <StackPanel Spacing="6" IsVisible="{Binding IsNotRenaming}">
+                            <TextBlock Text="{Binding SelectedContact.DisplayName}"
+                                       FontSize="18" FontWeight="Bold"
+                                       HorizontalAlignment="Center"
+                                       TextWrapping="Wrap" TextAlignment="Center"/>
+                            <Button Classes="iconBtn" HorizontalAlignment="Center"
+                                    Command="{Binding StartRenameCommand}"
+                                    ToolTip.Tip="Rename contact">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <PathIcon Width="13" Height="13" Data="M20.71,7.04C21.1,6.65 21.1,6.02 20.71,5.63L18.37,3.29C17.98,2.9 17.35,2.9 16.96,3.29L15.13,5.12L18.88,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"/>
+                                    <TextBlock Text="Rename" FontSize="12"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <StackPanel Spacing="6" IsVisible="{Binding IsRenaming}">
+                            <TextBox Text="{Binding RenameText}" Watermark="Name" MaxLength="64">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding SaveRenameCommand}"/>
+                                    <KeyBinding Gesture="Escape" Command="{Binding CancelRenameCommand}"/>
+                                </TextBox.KeyBindings>
+                            </TextBox>
+                            <TextBlock Text="{Binding RenameError}" Foreground="OrangeRed"
+                                       FontSize="12" TextWrapping="Wrap"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+                                <Button Content="Cancel" Command="{Binding CancelRenameCommand}"/>
+                                <Button Content="Save" Command="{Binding SaveRenameCommand}"/>
+                            </StackPanel>
+                        </StackPanel>
 
                         <Separator/>
 

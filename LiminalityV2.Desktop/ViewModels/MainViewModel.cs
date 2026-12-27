@@ -27,17 +27,31 @@ public partial class MainViewModel : ViewModelBase
     private DispatcherTimer? _statusTimer;
     private bool _isFilteringContacts;
 
+    private readonly INotifier? _notifier;
+    private readonly Dictionary<string, ContactItem> _items = new(); // UI thread only
+    private bool _isWindowActive;
+
     public ObservableCollection<Contact> Contacts { get; } = new();
-    public ObservableCollection<Contact> FilteredContacts { get; } = new();
+    public ObservableCollection<ContactItem> FilteredContacts { get; } = new();
 
     [ObservableProperty] private string _contactSearchText = "";
-    [ObservableProperty] private Contact? _selectedListContact;
+    [ObservableProperty] private ContactItem? _selectedListContact;
+
+    public int TotalUnread => _items.Values.Sum(i => i.UnreadCount);
 
     [ObservableProperty] private string _newContactId = "";
     [ObservableProperty] private string _newContactName = "";
     [ObservableProperty] private string _newContactHost = "";
     [ObservableProperty] private string _newContactPort = "";
     [ObservableProperty] private string _addContactError = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotRenaming))]
+    private bool _isRenaming;
+
+    [ObservableProperty] private string _renameText = "";
+    [ObservableProperty] private string _renameError = "";
+
+    public bool IsNotRenaming => !IsRenaming;
     [ObservableProperty] private bool _isAddContactOpen;
     [ObservableProperty] private string _relayStatus = "";
     [ObservableProperty] private bool _isRelayConnected;
@@ -104,9 +118,10 @@ public partial class MainViewModel : ViewModelBase
         _isRightPanelOpen = UiState.IsRightPanelOpen;
     }
 
-    public MainViewModel(ChatService chat, string listenInfo, ThemeService? themeService = null, UiStateService? uiStateService = null)
+    public MainViewModel(ChatService chat, string listenInfo, ThemeService? themeService = null, UiStateService? uiStateService = null, INotifier? notifier = null)
     {
         _chat = chat;
+        _notifier = notifier;
         MyId = chat.UserId;
         Status = listenInfo;
         ThemeService = themeService;
@@ -120,6 +135,7 @@ public partial class MainViewModel : ViewModelBase
         ReloadContacts();
 
         chat.MessageReceived += OnMessageReceived;
+        chat.NewMessage += OnNewMessage;
         chat.SyncStarted += _ => Dispatcher.UIThread.Post(UpdateSyncState);
         chat.SyncFinished += (contactId, recovered) => Dispatcher.UIThread.Post(() => OnSyncFinished(contactId, recovered));
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -131,10 +147,10 @@ public partial class MainViewModel : ViewModelBase
 
     partial void OnContactSearchTextChanged(string value) => ApplyContactFilter();
 
-    partial void OnSelectedListContactChanged(Contact? value)
+    partial void OnSelectedListContactChanged(ContactItem? value)
     {
         if (_isFilteringContacts || value is null) return;
-        SelectedContact = value;
+        SelectedContact = value.Contact;
     }
 
     partial void OnIsLeftPanelCollapsedChanged(bool value)
@@ -178,6 +194,48 @@ public partial class MainViewModel : ViewModelBase
     {
         if (!HasSelectedContact) return;
         IsContactIdRevealed = !IsContactIdRevealed;
+    }
+    
+    [RelayCommand]
+    private void StartRename()
+    {
+        if (SelectedContact is null) return;
+        RenameText = SelectedContact.DisplayName;
+        RenameError = "";
+        IsRenaming = true;
+    }
+
+    [RelayCommand]
+    private void CancelRename()
+    {
+        IsRenaming = false;
+        RenameError = "";
+    }
+
+    [RelayCommand]
+    private void SaveRename()
+    {
+        if (_chat is null || SelectedContact is null) return;
+
+        var name = RenameText.Trim();
+        if (name.Length is 0 or > 64)
+        {
+            RenameError = "Enter a name (1-64 characters).";
+            return;
+        }
+
+        if (name != SelectedContact.DisplayName)
+        {
+            if (!_chat.RenameContact(SelectedContact.UserId, name))
+            {
+                RenameError = "Couldn't rename this contact.";
+                return;
+            }
+            ReloadContacts(); // refreshes the list, the title, the profile and the search filter
+        }
+
+        IsRenaming = false;
+        RenameError = "";
     }
 
     [RelayCommand]
@@ -255,20 +313,73 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             FilteredContacts.Clear();
-            foreach (var contact in matches) FilteredContacts.Add(contact);
-            SelectedListContact = SelectedContact is null ? null : FilteredContacts.FirstOrDefault(c => c.UserId == SelectedContact.UserId);
+            foreach (var contact in matches) FilteredContacts.Add(ItemFor(contact));
+            SelectedListContact = SelectedContact is null ? null : FilteredContacts.FirstOrDefault(i => i.UserId == SelectedContact.UserId);
         }
         finally
         {
             _isFilteringContacts = false;
         }
     }
+    
+    // One list item per contact, reused so its unread count survives list rebuilds.
+    private ContactItem ItemFor(Contact contact)
+    {
+        if (_items.TryGetValue(contact.UserId, out var item))
+            item.Contact = contact; // picks up a rename
+        else
+            _items[contact.UserId] = item = new ContactItem(contact);
+        return item;
+    }
+
+    // Raised on a background thread by ChatService.
+    private void OnNewMessage(Message message)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!NotificationPolicy.ShouldNotify(_isWindowActive, SelectedContact?.UserId, message.SenderId)) return;
+
+            var contact = Contacts.FirstOrDefault(c => c.UserId == message.SenderId);
+            if (contact is null) return;
+
+            ItemFor(contact).UnreadCount++;
+            OnPropertyChanged(nameof(TotalUnread));
+
+            var preview = NotificationPreview.Of(message.Text);
+            _notifier?.Notify(new NotificationInfo(
+                contact.UserId, contact.DisplayName, preview.Length > 0 ? preview : "New message"));
+        });
+    }
+
+    // Called by the window when it gains or loses focus, or is hidden to the tray.
+    public void SetWindowActive(bool active)
+    {
+        _isWindowActive = active;
+        if (active && SelectedContact is not null) ClearUnread(SelectedContact.UserId);
+    }
+
+    // Used by the notification popup
+    public void OpenContact(string contactId)
+    {
+        if (ContactSearchText.Length > 0) ContactSearchText = ""; // a search could be hiding them
+        SelectedListContact = FilteredContacts.FirstOrDefault(i => i.UserId == contactId);
+    }
+
+    private void ClearUnread(string contactId)
+    {
+        if (!_items.TryGetValue(contactId, out var item) || item.UnreadCount == 0) return;
+
+        item.UnreadCount = 0;
+        OnPropertyChanged(nameof(TotalUnread));
+    }
 
     partial void OnSelectedContactChanged(Contact? value)
     {
         IsContactIdRevealed = false;
+        if (value is not null && _isWindowActive) ClearUnread(value.UserId);
+        IsRenaming = false;
+        RenameError = "";
         LoadConversation();
-        UpdateSyncState();
     }
 
     private void UpdateSyncState() => IsSyncing = _chat is not null && SelectedContact is not null && _chat.IsSyncing(SelectedContact.UserId);

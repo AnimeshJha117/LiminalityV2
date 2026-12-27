@@ -29,6 +29,7 @@ public sealed class ChatService : IAsyncDisposable
     private readonly ConcurrentDictionary<string, int> _syncCount = new();   // syncs running now, per contact
     private readonly ConcurrentDictionary<string, DateTime> _lastSync = new();
     private readonly ConcurrentDictionary<string, byte> _syncClaims = new(); // one attempt at a time per contact
+    private readonly ConcurrentDictionary<string, bool> _hadHistory = new(); // per contact, set when a sync starts
     private Task? _syncLoop;
 
     // Both fire on background threads. Keep handlers light, and hop to the UI thread.
@@ -37,6 +38,7 @@ public sealed class ChatService : IAsyncDisposable
 
     // Raised on a background thread. The UI must switch to its own thread.
     public event Action<Message>? MessageReceived;
+    public event Action<Message>? NewMessage;
 
     public string UserId => _identity.UserId;
     public int ListenPort => _listener.Port;
@@ -57,11 +59,11 @@ public sealed class ChatService : IAsyncDisposable
         _contacts = contacts;
         _retryInterval = retryInterval ?? TimeSpan.FromSeconds(30);
 
-        var inbox = new NotifyingInbox(messages, OnReceived);
+        var inbox = new NotifyingInbox(messages, OnLiveReceived);
         var receiver = new MessageReceiver(identity.UserId, new MessageSignatureVerifier(), inbox);
         _listener = new TcpMessageListener(identity, receiver, contacts, listenPort, bindAddress);
         _listener.PeerAuthenticated += OnPeerAuthenticated;
-        _sync = new SyncService(identity.UserId, new NotifyingSyncStore(messages, identity.UserId, OnReceived), new MessageSignatureVerifier());
+        _sync = new SyncService(identity.UserId, new NotifyingSyncStore(messages, identity.UserId, OnRestored), new MessageSignatureVerifier());
         _sync.Started += OnSyncStarted;
         _sync.Finished += OnSyncFinished;
         _listener.Sync = _sync;
@@ -95,6 +97,7 @@ public sealed class ChatService : IAsyncDisposable
     }
     
     public List<Contact> GetContacts() => _contacts.GetAll();
+    public bool RenameContact(string contactId, string displayName) => _contacts.UpdateName(contactId, displayName);
 
     public List<Message> GetConversation(string contactId) => _messages.GetConversation(_identity.UserId, contactId.ToLowerInvariant());
 
@@ -140,11 +143,27 @@ public sealed class ChatService : IAsyncDisposable
         await gate.WaitAsync(ct);
         try
         {
-            return await new Outbox(_messages, transport).FlushAsync(_identity.UserId, contact.UserId, ct);
+            return await new Outbox(_messages, transport, RenumberForConflict).FlushAsync(_identity.UserId, contact.UserId, ct);
         }
         finally
         {
             gate.Release();
+        }
+    }
+    
+    private void RenumberForConflict(string senderId, string recipientId, long peerLastSequence)
+    {
+        lock (_sendLock)
+        {
+            var pending = _messages.GetUnacknowledged(senderId, recipientId);
+            if (pending.Count == 0) return;
+
+            var nextSeq = Math.Max(_messages.GetLastSequence(senderId, recipientId), peerLastSequence) + 1;
+            var updated = new List<Message>(pending.Count);
+            foreach (var message in pending)
+                updated.Add(MessageSigner.Resign(_identity, message, nextSeq++));
+
+            _messages.ReplaceSequences(updated);
         }
     }
     
@@ -250,6 +269,7 @@ public sealed class ChatService : IAsyncDisposable
 
     private void OnSyncStarted(string peerId)
     {
+        _hadHistory[peerId] = _messages.GetSequenceRanges(peerId, _identity.UserId).Count > 0;
         _syncCount.AddOrUpdate(peerId, 1, (_, count) => count + 1);
         try { SyncStarted?.Invoke(peerId); } catch (Exception) { }
     }
@@ -291,6 +311,26 @@ public sealed class ChatService : IAsyncDisposable
         catch (Exception) { /* a faulty UI handler must not break receiving */ }
     }
     
+    private void OnLiveReceived(Message message)
+    {
+        OnReceived(message);
+        RaiseNewMessage(message);
+    }
+
+    // Restored by sync: the window always hears about it (so it can refresh), but it only counts as news when we already had history with this contact.
+    private void OnRestored(Message message)
+    {
+        OnReceived(message);
+        if (_hadHistory.TryGetValue(message.SenderId, out var hadHistory) && hadHistory)
+            RaiseNewMessage(message);
+    }
+
+    private void RaiseNewMessage(Message message)
+    {
+        try { NewMessage?.Invoke(message); }
+        catch (Exception) { /* a faulty handler must not break receiving */ }
+    }
+    
     private void OnPeerAuthenticated(string peerId)
     {
         try { _ = FlushQuietlyAsync(peerId, _cts.Token); }
@@ -311,6 +351,7 @@ public sealed class ChatService : IAsyncDisposable
     {
         private readonly IMessageInbox _inner;
         private readonly Action<Message> _onAdded;
+        public long GetLastSequence(string senderId, string recipientId) => _inner.GetLastSequence(senderId, recipientId);
 
         public NotifyingInbox(IMessageInbox inner, Action<Message> onAdded)
         {
@@ -335,6 +376,7 @@ public sealed class ChatService : IAsyncDisposable
         private readonly ISyncStore _inner;
         private readonly string _myId;
         private readonly Action<Message> _onReceived;
+        public long GetLastSequence(string senderId, string recipientId) => _inner.GetLastSequence(senderId, recipientId);
 
         public NotifyingSyncStore(ISyncStore inner, string myId, Action<Message> onReceived)
         {

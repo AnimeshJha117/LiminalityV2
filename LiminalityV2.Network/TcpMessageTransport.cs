@@ -23,7 +23,7 @@ public sealed class TcpMessageTransport : IMessageTransport
         _timeout = timeout ?? TimeSpan.FromSeconds(10);
     }
 
-    public async Task<bool> SendAsync(Message message, CancellationToken ct = default)
+    public async Task<SendResult> SendAsync(Message message, CancellationToken ct = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(_timeout);
@@ -37,7 +37,7 @@ public sealed class TcpMessageTransport : IMessageTransport
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or InvalidDataException or CryptographicException)
         {
             ct.ThrowIfCancellationRequested();
-            return false;                      // offline, timed out, or dropped: retry later
+            return SendResult.RetryLater; // offline, timed out, or dropped: retry later
         }
     }
 }

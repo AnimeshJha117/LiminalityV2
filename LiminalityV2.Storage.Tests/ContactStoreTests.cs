@@ -74,6 +74,51 @@ public sealed class ContactStoreTests : IDisposable
         Assert.Equal(5000, loaded.Port);
         Assert.False(_store.UpdateAddress(Identity.Create().UserId, "10.0.0.1", 1));
     }
+    
+    [Fact]
+    public void A_contact_can_be_renamed_and_nothing_else_changes()
+    {
+        _store.Add(new Contact(_bobId, "Bob", "10.0.0.5", 4000, DateTimeOffset.UtcNow));
+
+        Assert.True(_store.UpdateName(_bobId, "  Robert  "));
+
+        var loaded = _store.Get(_bobId)!;
+        Assert.Equal("Robert", loaded.DisplayName); // trimmed
+        Assert.Equal(_bobId, loaded.UserId);
+        Assert.Equal("10.0.0.5", loaded.Host);
+        Assert.Equal(4000, loaded.Port);
+    }
+
+    [Fact]
+    public void Renaming_accepts_an_uppercase_id_and_returns_false_for_strangers()
+    {
+        _store.Add(NewContact(_bobId));
+
+        Assert.True(_store.UpdateName(_bobId.ToUpperInvariant(), "Robert"));
+        Assert.False(_store.UpdateName(Identity.Create().UserId, "Nobody"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Empty_names_are_rejected_and_the_old_name_stays(string name)
+    {
+        _store.Add(NewContact(_bobId, "Bob"));
+
+        Assert.Throws<ArgumentException>(() => _store.UpdateName(_bobId, name));
+        Assert.Equal("Bob", _store.Get(_bobId)!.DisplayName);
+    }
+
+    [Fact]
+    public void Names_are_limited_to_64_characters()
+    {
+        _store.Add(NewContact(_bobId, "Bob"));
+
+        Assert.Throws<ArgumentException>(() => _store.UpdateName(_bobId, new string('x', 65)));
+        Assert.Equal("Bob", _store.Get(_bobId)!.DisplayName);
+
+        Assert.True(_store.UpdateName(_bobId, new string('x', 64)));
+    }
 
     public void Dispose()
     {

@@ -12,8 +12,12 @@ public sealed class ReceiverTests : IDisposable
         private readonly MessageReceiver _receiver;
         public LoopbackTransport(MessageReceiver receiver) => _receiver = receiver;
 
-        public Task<bool> SendAsync(Message message, CancellationToken ct = default) =>
-            Task.FromResult(_receiver.Receive(message) != ReceiveResult.Rejected);
+        public Task<SendResult> SendAsync(Message message, CancellationToken ct = default) => Task.FromResult(_receiver.Receive(message) switch
+            {
+                ReceiveResult.SequenceConflict => SendResult.Conflict(_receiver.GetLastSequence(message.SenderId)),
+                ReceiveResult.Rejected => SendResult.RetryLater,
+                _ => SendResult.Delivered
+            });
     }
 
     private readonly string _aliceDb = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.db");
@@ -78,7 +82,7 @@ public sealed class ReceiverTests : IDisposable
 
         _bobReceiver.Receive(first);
 
-        Assert.Equal(ReceiveResult.Rejected, _bobReceiver.Receive(clash));
+        Assert.Equal(ReceiveResult.SequenceConflict, _bobReceiver.Receive(clash));
         Assert.Equal("first", _bobStore.GetConversation(_alice.UserId, _bob.UserId).Single().Text);
     }
 

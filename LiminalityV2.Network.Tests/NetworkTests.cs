@@ -103,10 +103,10 @@ public sealed class NetworkTests : IDisposable
         var transport = new TcpMessageTransport(_alice, _bob.UserId,"127.0.0.1", listener.Port);
         var good = MessageSigner.Create(_alice, _bob.UserId, 1, "hi");
 
-        Assert.False(await transport.SendAsync(good with { Text = "hacked" }));
+        Assert.Equal(SendStatus.RetryLater, (await transport.SendAsync(good with { Text = "hacked" })).Status);
         Assert.Empty(bobStore.GetConversation(_alice.UserId, _bob.UserId));
 
-        Assert.True(await transport.SendAsync(good));
+        Assert.Equal(SendStatus.Delivered, (await transport.SendAsync(good)).Status);
         Assert.Single(bobStore.GetConversation(_alice.UserId, _bob.UserId));
     }
     
@@ -123,7 +123,7 @@ public sealed class NetworkTests : IDisposable
         var transport = new TcpMessageTransport(_alice, _bob.UserId, "127.0.0.1", listener.Port);
         var message = MessageSigner.Create(_alice, _bob.UserId, 1, "for bob only");
 
-        Assert.False(await transport.SendAsync(message));
+        Assert.Equal(SendStatus.RetryLater, (await transport.SendAsync(message)).Status);
         Assert.Empty(malloryStore.GetConversation(_alice.UserId, _bob.UserId));
     }
 
@@ -138,7 +138,7 @@ public sealed class NetworkTests : IDisposable
         // Alice is connected, but the message was signed by Carol.
         var fromCarol = MessageSigner.Create(carol, _bob.UserId, 1, "not from alice");
 
-        Assert.False(await transport.SendAsync(fromCarol));
+        Assert.Equal(SendStatus.RetryLater, (await transport.SendAsync(fromCarol)).Status);
         Assert.Empty(bobStore.GetConversation(carol.UserId, _bob.UserId));
     }
     
@@ -155,7 +155,7 @@ public sealed class NetworkTests : IDisposable
         var transport = new TcpMessageTransport(_alice, _bob.UserId, "127.0.0.1", listener.Port);
         var message = MessageSigner.Create(_alice, _bob.UserId, 1, "hello");
 
-        Assert.False(await transport.SendAsync(message));
+        Assert.Equal(SendStatus.RetryLater, (await transport.SendAsync(message)).Status);
         Assert.Empty(bobStore.GetConversation(_alice.UserId, _bob.UserId));
     }
     

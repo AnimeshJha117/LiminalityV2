@@ -20,7 +20,7 @@ public sealed class RelayMessageTransport : IMessageTransport
         _timeout = timeout ?? TimeSpan.FromSeconds(20); // includes the relay waiting for the peer
     }
 
-    public async Task<bool> SendAsync(Message message, CancellationToken ct = default)
+    public async Task<SendResult> SendAsync(Message message, CancellationToken ct = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(_timeout);
@@ -33,14 +33,14 @@ public sealed class RelayMessageTransport : IMessageTransport
 
             // False means the peer isn't registered with the relay (offline).
             if (!await RelayProtocol.ConnectToAsync(stream, Convert.FromHexString(_peerId), timeout.Token))
-                return false;
+                return SendResult.RetryLater;
 
             return await MessageExchange.SendAsync(stream, _identity, _peerId, message, timeout.Token);
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or InvalidDataException or CryptographicException)
         {
             ct.ThrowIfCancellationRequested();
-            return false;
+            return SendResult.RetryLater;
         }
     }
 }

@@ -16,26 +16,29 @@ public sealed class FallbackMessageTransport : IMessageTransport
         _skipUntil = new DateTime[routes.Length];
     }
 
-    public async Task<bool> SendAsync(Message message, CancellationToken ct = default)
+    public async Task<SendResult> SendAsync(Message message, CancellationToken ct = default)
     {
         for (var i = 0; i < _routes.Length; i++)
         {
             var isLast = i == _routes.Length - 1;
             if (!isLast && DateTime.UtcNow < _skipUntil[i]) continue;
 
-            var delivered = false;
+            var result = SendResult.RetryLater;
             try
             {
-                delivered = await _routes[i].SendAsync(message, ct);
+                result = await _routes[i].SendAsync(message, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // treat any failure as "this route didn't work"
             }
 
-            if (delivered) return true;
+            if (result.Status is SendStatus.Delivered or SendStatus.SequenceConflict)
+                return result;
+
             _skipUntil[i] = DateTime.UtcNow + SkipAfterFailure;
         }
-        return false;
+        
+        return SendResult.RetryLater;
     }
 }

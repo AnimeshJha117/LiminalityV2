@@ -2,6 +2,7 @@
 using System.Net.Sockets;
 using LiminalityV2.Core;
 using LiminalityV2.Crypto;
+using System.Buffers.Binary;
 
 namespace LiminalityV2.Network;
 
@@ -89,7 +90,17 @@ public sealed class TcpMessageListener : IAsyncDisposable
 
             // For now a peer may only send its own messages.
             var result = message.SenderId == channel.PeerId ? _receiver.Receive(message) : ReceiveResult.Rejected;
-            var ack = new byte[] { result == ReceiveResult.Rejected ? (byte)0 : (byte)1 };
+            byte[] ack;
+            if (result == ReceiveResult.SequenceConflict)
+            {
+                ack = new byte[9];
+                ack[0] = 2;
+                BinaryPrimitives.WriteInt64BigEndian(ack.AsSpan(1), _receiver.GetLastSequence(message.SenderId));
+            }
+            else
+            {
+                ack = [result == ReceiveResult.Rejected ? (byte)0 : (byte)1];
+            }
             await channel.SendAsync(ack, timeout.Token);
         }
         catch (Exception)

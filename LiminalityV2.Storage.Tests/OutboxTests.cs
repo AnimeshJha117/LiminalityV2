@@ -13,11 +13,14 @@ public sealed class OutboxTests : IDisposable
         public int AllowedSends { get; set; }
         public List<Message> Received { get; } = new();
 
-        public Task<bool> SendAsync(Message message, CancellationToken ct = default)
+        public Task<SendResult> SendAsync(Message message, CancellationToken ct = default)
         {
-            if (Received.Count >= AllowedSends) return Task.FromResult(false);
+            if (Received.Count >= AllowedSends)
+                return Task.FromResult(SendResult.RetryLater);
+
             Received.Add(message);
-            return Task.FromResult(true);
+
+            return Task.FromResult(SendResult.Delivered);
         }
     }
 
@@ -90,6 +93,52 @@ public sealed class OutboxTests : IDisposable
         Assert.Equal(1, delivered);
         var remaining = _store.GetUnacknowledged(_alice.UserId, _bob.UserId);
         Assert.Equal(new long[] { 2, 3 }, remaining.Select(m => m.Sequence));
+    }
+    
+    [Fact]
+    public async Task Sequence_conflict_renumbers_resigns_and_delivers_all_pending_messages()
+    {
+        Queue(3); // seq 1, 2, 3
+        _transport.AllowedSends = int.MaxValue;
+
+        var conflictedOnce = false;
+        var conflictTransport = new ConflictOnceTransport(msg =>
+        {
+            if (!conflictedOnce)
+            {
+                conflictedOnce = true;
+                return SendResult.Conflict(5); // peer already has 1..5
+            }
+            return SendResult.Delivered;
+        });
+
+        var outbox = new Outbox(_store, conflictTransport, (sender, recipient, peerLast) =>
+        {
+            var pending = _store.GetUnacknowledged(sender, recipient);
+            var next = Math.Max(_store.GetLastSequence(sender, recipient), peerLast) + 1;
+            _store.ReplaceSequences(pending.Select(m => MessageSigner.Resign(_alice, m, next++)).ToList());
+        });
+
+        var delivered = await outbox.FlushAsync(_alice.UserId, _bob.UserId);
+
+        Assert.Equal(3, delivered);
+        Assert.Equal(new long[] { 6, 7, 8 }, conflictTransport.Delivered.Select(m => m.Sequence));
+        Assert.All(conflictTransport.Delivered, m => Assert.True(MessageSigner.Verify(m)));
+        Assert.Empty(_store.GetUnacknowledged(_alice.UserId, _bob.UserId));
+    }
+
+    private sealed class ConflictOnceTransport : IMessageTransport
+    {
+        private readonly Func<Message, SendResult> _handler;
+        public List<Message> Delivered { get; } = new();
+        public ConflictOnceTransport(Func<Message, SendResult> handler) => _handler = handler;
+
+        public Task<SendResult> SendAsync(Message message, CancellationToken ct = default)
+        {
+            var result = _handler(message);
+            if (result.Status == SendStatus.Delivered) Delivered.Add(message);
+            return Task.FromResult(result);
+        }
     }
 
     public void Dispose()

@@ -1,4 +1,6 @@
 ﻿using LiminalityV2.Crypto;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace LiminalityV2.Crypto.Tests;
 
@@ -12,6 +14,16 @@ public class PassphraseTests
     {
         Assert.Equal(2048, WordList.Words.Count);
         Assert.Equal(2048, WordList.Words.Distinct().Count());
+    }
+    
+    [Fact]
+    public void Word_list_is_frozen_and_lowercase_ascii_only()
+    {
+        Assert.All(WordList.Words, word => Assert.True(word.Length > 0 && word.All(c => c is >= 'a' and <= 'z')));
+
+        var joined = string.Join('\n', WordList.Words);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(joined))).ToLowerInvariant();
+        Assert.Equal("571c813f15d566129f6f0c84c95eef88cfe849ccabd0056c7cffedf0459c46d1", hash);
     }
 
     [Fact]

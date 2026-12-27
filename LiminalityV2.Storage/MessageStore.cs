@@ -160,6 +160,33 @@ public sealed class MessageStore : IOutboxStore, ISyncStore
         return (long)command.ExecuteScalar()!;
     }
     
+    // Atomically renumbers unacknowledged messages (descending so UNIQUE never collides).
+    public void ReplaceSequences(IReadOnlyList<Message> updated)
+    {
+        if (updated.Count == 0) return;
+
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+
+        foreach (var message in updated.OrderByDescending(m => m.Sequence))
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                                  UPDATE Messages
+                                  SET Sequence = $sequence, Signature = $signature
+                                  WHERE Id = $id AND DeliveryStatus < $delivered;
+                                  """;
+            command.Parameters.AddWithValue("$sequence", message.Sequence);
+            command.Parameters.AddWithValue("$signature", message.Signature);
+            command.Parameters.AddWithValue("$id", message.Id.ToString());
+            command.Parameters.AddWithValue("$delivered", (int)DeliveryStatus.Delivered);
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+    }
+    
         // Which sequence numbers we hold for one direction of a conversation.
     public List<SequenceRange> GetSequenceRanges(string senderId, string recipientId)
     {

@@ -13,6 +13,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Activated += (_, _) => (DataContext as MainViewModel)?.SetWindowActive(true);
+        Deactivated += (_, _) => (DataContext as MainViewModel)?.SetWindowActive(false);
     }
     
     private async void CopyContactId_Click(object? sender, RoutedEventArgs e)
@@ -48,6 +50,13 @@ public partial class MainWindow : Window
             {
                 if (vm.Messages.Count == 0) return;
                 Dispatcher.UIThread.Post(() => MessageList.ScrollIntoView(vm.Messages[^1]), DispatcherPriority.Background);
+            };
+            
+            var baseTitle = Title ?? "LiminalityV2";
+            vm.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(MainViewModel.TotalUnread))
+                    Title = vm.TotalUnread > 0 ? $"({vm.TotalUnread}) {baseTitle}" : baseTitle;
             };
         }
     }
