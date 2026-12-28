@@ -20,6 +20,7 @@ public sealed class TcpMessageListener : IAsyncDisposable
     private static readonly TimeSpan SyncTimeout = TimeSpan.FromMinutes(2);
     // Set by the app for sync reqwests
     public SyncService? Sync { get; set; }
+    public FileTransferService? FileTransfers { get; set; }
     
     public TcpMessageListener(Identity identity, MessageReceiver receiver, IContactDirectory contacts, int port, IPAddress? bindAddress = null)
     {
@@ -82,6 +83,15 @@ public sealed class TcpMessageListener : IAsyncDisposable
                 using var syncTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 syncTimeout.CancelAfter(SyncTimeout);
                 await Sync.RunAsResponderAsync(channel, payload, syncTimeout.Token);
+                return;
+            }
+            
+            if (payload[0] == WireKind.FileRequest)
+            {
+                if (FileTransfers is null) return;
+
+                // No fixed overall limit: the service ends the transfer when data stops flowing.
+                await FileTransfers.ServeRequestAsync(channel, payload, channel.PeerId, ct);
                 return;
             }
 

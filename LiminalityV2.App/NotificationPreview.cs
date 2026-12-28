@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using LiminalityV2.Core;
 
 namespace LiminalityV2.App;
 
@@ -18,7 +19,7 @@ public static class NotificationPreview
         foreach (var ch in text)
         {
             if (char.IsWhiteSpace(ch)) { pendingSpace = sb.Length > 0; continue; }
-            if (char.IsControl(ch) || IsDirectionControl(ch)) continue;
+            if (char.IsControl(ch) || TextSafety.IsDirectionControl(ch)) continue;
 
             if (pendingSpace) { sb.Append(' '); pendingSpace = false; }
             sb.Append(ch);
@@ -32,7 +33,4 @@ public static class NotificationPreview
         if (char.IsHighSurrogate(sb[cut - 1])) cut--; // never split an emoji in half
         return sb.ToString(0, cut).TrimEnd() + "...";
     }
-
-    // Characters that flip the reading direction and can be used to disguise text.
-    private static bool IsDirectionControl(char c) => c is '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 }

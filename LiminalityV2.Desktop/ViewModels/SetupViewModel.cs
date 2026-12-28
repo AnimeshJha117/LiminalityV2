@@ -9,7 +9,7 @@ using LiminalityV2.Crypto;
 
 namespace LiminalityV2.Desktop.ViewModels;
 
-public enum SetupMode { Choose, Create, Restore, Done }
+public enum SetupMode { Welcome, Choose, Create, Restore, Done }
 
 public sealed class WordItem
 {
@@ -48,7 +48,7 @@ public partial class SetupViewModel : ViewModelBase
     public string ExistingNotice { get; }
     public ObservableCollection<WordItem> Words { get; } = new();
 
-    [ObservableProperty] private SetupMode _mode = SetupMode.Choose;
+    [ObservableProperty] private SetupMode _mode = SetupMode.Welcome;
     [ObservableProperty] private string _confirmPrompt = "";
     [ObservableProperty] private string _confirmInput = "";
     [ObservableProperty] private string _restoreText = "";
@@ -57,6 +57,7 @@ public partial class SetupViewModel : ViewModelBase
     [ObservableProperty] private bool _hasCandidate;
     [ObservableProperty] private bool _isBusy;
 
+    public bool IsWelcome => Mode == SetupMode.Welcome;
     public bool IsChoose => Mode == SetupMode.Choose;
     public bool IsCreate => Mode == SetupMode.Create;
     public bool IsRestore => Mode == SetupMode.Restore;
@@ -64,6 +65,7 @@ public partial class SetupViewModel : ViewModelBase
 
     partial void OnModeChanged(SetupMode value)
     {
+        OnPropertyChanged(nameof(IsWelcome));
         OnPropertyChanged(nameof(IsChoose));
         OnPropertyChanged(nameof(IsCreate));
         OnPropertyChanged(nameof(IsRestore));
@@ -94,11 +96,24 @@ public partial class SetupViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void Next()
+    {
+        if (Mode == SetupMode.Welcome) 
+            Mode = SetupMode.Choose;
+    }
+    
+    [RelayCommand]
     private void Back()
     {
         if (IsBusy) return;
+
         Message = "";
-        Mode = SetupMode.Choose;
+        Mode = Mode switch
+        {
+            SetupMode.Choose => SetupMode.Welcome,
+            SetupMode.Create or SetupMode.Restore => SetupMode.Choose,
+            _ => Mode
+        };
     }
 
     [RelayCommand]

@@ -1,0 +1,45 @@
+﻿<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:LiminalityV2.Desktop.ViewModels"
+        xmlns:conv="using:LiminalityV2.Desktop.Converters"
+        x:Class="LiminalityV2.Desktop.Views.ToastWindow"
+        x:DataType="vm:ToastViewModel"
+        Width="340" Height="84"
+        SystemDecorations="None"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        CanResize="False"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        WindowStartupLocation="Manual">
+
+    <Window.Resources>
+        <conv:InitialsConverter x:Key="InitialsConverter"/>
+        <conv:UserColorConverter x:Key="UserColorConverter"/>
+    </Window.Resources>
+
+    <Border Margin="6" Padding="12,10" CornerRadius="10"
+            Background="#F2232428" BorderBrush="#33FFFFFF" BorderThickness="1"
+            Cursor="Hand">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <Border Grid.Column="0" Width="44" Height="44" CornerRadius="22" VerticalAlignment="Center"
+                    Background="{Binding ContactId, Converter={StaticResource UserColorConverter}}">
+                <TextBlock Text="{Binding DisplayName, Converter={StaticResource InitialsConverter}}"
+                           Foreground="White" FontWeight="SemiBold" FontSize="16"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="{Binding DisplayName}" Foreground="White" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding Text}" Foreground="#CCFFFFFF" FontSize="13"
+                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+
+            <Button Grid.Column="2" Name="CloseButton" Content="✕" VerticalAlignment="Top"
+                    Padding="4,0" FontSize="12" BorderThickness="0"
+                    Background="Transparent" Foreground="#99FFFFFF"/>
+        </Grid>
+    </Border>
+</Window>

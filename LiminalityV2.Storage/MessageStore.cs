@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LiminalityV2.Storage;
 
-public sealed class MessageStore : IOutboxStore, ISyncStore
+public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
 {
     private readonly string _connectionString;
 
@@ -244,6 +244,34 @@ public sealed class MessageStore : IOutboxStore, ISyncStore
             }
         }
         return messages;
+    }
+    
+    // Was a file with this exact hash and size shared in this conversation? Only messages that
+    // are file manifests and contain the hash are loaded, so a long history costs one query.
+    public bool IsSharedWith(string localUserId, string peerId, string sha256, long size)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+                              SELECT Text FROM Messages
+                              WHERE ((SenderId = $a AND RecipientId = $b) OR (SenderId = $b AND RecipientId = $a))
+                                AND substr(Text, 1, $markerLength) = $marker
+                                AND instr(Text, $hash) > 0;
+                              """;
+        command.Parameters.AddWithValue("$a", localUserId);
+        command.Parameters.AddWithValue("$b", peerId);
+        command.Parameters.AddWithValue("$marker", FileAttachment.Marker);
+        command.Parameters.AddWithValue("$markerLength", FileAttachment.Marker.Length);
+        command.Parameters.AddWithValue("$hash", sha256);
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            // The query only narrows things down: the exact hash and size are still checked here.
+            if (FileAttachment.TryParse(reader.GetString(0), out var attachment) && attachment.Sha256 == sha256 && attachment.Size == size)
+                return true;
+        }
+        return false;
     }
     
     private SqliteConnection Open()

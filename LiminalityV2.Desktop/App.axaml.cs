@@ -67,11 +67,20 @@ public partial class App : Application
 
         var themeService = new ThemeService(host.DataDir);
         var uiStateService = new UiStateService(host.DataDir);
-        var viewModel = new MainViewModel(host.Chat, host.ListenInfo, themeService, uiStateService);
-        var main = new MainWindow { DataContext = viewModel };
+        var sound = new NAudioSoundPlayer();
+        MainWindow? main = null;
+        var toasts = new ToastNotifier(sound, contactId =>
+        {
+            if (main is null) return;
+            RestoreWindow(main);                                         // bring the window back from the tray
+            (main.DataContext as MainViewModel)?.OpenContact(contactId); // and jump to that chat
+        });
+
+        var viewModel = new MainViewModel(host.Chat, host.ListenInfo, themeService, uiStateService, toasts);
+        main = new MainWindow { DataContext = viewModel };
 
         // The X button hides the window to the tray instead of quitting, so the app keeps
-        // receiving messages. The tray menu's Exit (or Windows shutting down) really closes it.
+        // receiving messages. The tray menu's Exit closes it.
         main.Closing += (_, e) =>
         {
             if (e.CloseReason != WindowCloseReason.WindowClosing) return;
@@ -85,6 +94,8 @@ public partial class App : Application
         desktop.Exit += (_, _) =>
         {
             tray.Dispose();
+            toasts.Dispose();
+            sound.Dispose();
             Task.Run(() => host.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(5));
         };
 
@@ -100,7 +111,7 @@ public partial class App : Application
 
     private static TrayIcon CreateTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, MainWindow main, MainViewModel viewModel)
     {
-        var open = new NativeMenuItem("Open LiminalityV2");
+        var open = new NativeMenuItem("Open");
         open.Click += (_, _) => RestoreWindow(main);
         var exit = new NativeMenuItem("Exit");
         exit.Click += (_, _) => desktop.Shutdown();

@@ -140,6 +140,28 @@ public sealed class MessageStoreTests : IDisposable
         Assert.All(fetched, m => Assert.True(MessageSigner.Verify(m)));
     }
     
+    [Fact]
+    public void A_file_is_shared_when_its_manifest_is_in_the_conversation()
+    {
+        var attachment = FileAttachment.Create("photo.jpg", 1234, new string('a', 64), "image/jpeg");
+        _store.Add(MessageSigner.Create(_alice, _bob.UserId, 1, attachment.ToText()), DeliveryStatus.Pending);
+
+        Assert.True(_store.IsSharedWith(_alice.UserId, _bob.UserId, attachment.Sha256, attachment.Size));
+        Assert.True(_store.IsSharedWith(_bob.UserId, _alice.UserId, attachment.Sha256, attachment.Size)); // either side
+        Assert.False(_store.IsSharedWith(_alice.UserId, Identity.Create().UserId, attachment.Sha256, attachment.Size));
+        Assert.False(_store.IsSharedWith(_alice.UserId, _bob.UserId, attachment.Sha256, attachment.Size + 1));
+        Assert.False(_store.IsSharedWith(_alice.UserId, _bob.UserId, new string('b', 64), attachment.Size));
+    }
+
+    [Fact]
+    public void Mentioning_a_hash_in_ordinary_text_does_not_share_a_file()
+    {
+        var hash = new string('c', 64);
+        _store.Add(MessageSigner.Create(_alice, _bob.UserId, 1, $"my hash is {hash}"), DeliveryStatus.Pending);
+
+        Assert.False(_store.IsSharedWith(_alice.UserId, _bob.UserId, hash, 10));
+    }
+    
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

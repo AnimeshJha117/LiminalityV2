@@ -8,7 +8,12 @@ public static class WireKind
     public const byte SyncState = 0x03; 
     public const byte Fetch = 0x04;     
     public const byte Batch = 0x05;     
-    public const byte Done = 0x06;      
+    public const byte Done = 0x06; 
+    public const byte FileRequest = 0x07;
+    public const byte FileAccepted = 0x08;
+    public const byte FileRejected = 0x09;
+    public const byte FileChunk = 0x0A;
+    public const byte FileComplete = 0x0B;
 
     public static byte[] Prefix(byte kind, byte[] body)
     {

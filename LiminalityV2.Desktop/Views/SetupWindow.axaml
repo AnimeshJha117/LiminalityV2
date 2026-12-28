@@ -4,17 +4,29 @@
         x:Class="LiminalityV2.Desktop.Views.SetupWindow"
         x:DataType="vm:SetupViewModel"
         Title="Set up your identity" Width="560" Height="700"
-        WindowStartupLocation="CenterScreen" CanResize="False">
+        WindowStartupLocation="CenterScreen" CanResize="False"
+        Icon="/Assets/avalonia-logo.ico">
     <ScrollViewer>
         <StackPanel Margin="28" Spacing="12">
 
+            <!-- Welcome -->
+            <StackPanel IsVisible="{Binding IsWelcome}" Spacing="16">
+                <TextBlock Text="Welcome to Liminality"
+                           FontSize="26"
+                           FontWeight="Bold"/>
+                <TextBlock TextWrapping="Wrap"
+                           Text="Create a new identity or restore one with your 8 words. Keep those words safe: they are the way to restore your identity on another device."/>
+                <Button Content="Next" HorizontalAlignment="Right" Command="{Binding NextCommand}"/>
+            </StackPanel>
+            
             <!-- Choose -->
             <StackPanel IsVisible="{Binding IsChoose}" Spacing="12">
-                <TextBlock Text="Welcome" FontSize="22" FontWeight="Bold"/>
+                <TextBlock Text="Choose" FontSize="22" FontWeight="Bold"/>
                 <TextBlock TextWrapping="Wrap" Text="Your identity is made from passphrase and they are the only way to log in on a new device."/>
                 <TextBlock Text="{Binding ExistingNotice}" IsVisible="{Binding HasExisting}" Foreground="OrangeRed" TextWrapping="Wrap"/>
                 <Button Content="Create a new identity" Command="{Binding StartCreateCommand}"/>
                 <Button Content="Already have passphrase?" Command="{Binding StartRestoreCommand}"/>
+                <Button Content="Back" Command="{Binding BackCommand}"/>
             </StackPanel>
 
             <!-- Create -->
