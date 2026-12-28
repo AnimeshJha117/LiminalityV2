@@ -69,7 +69,8 @@ public sealed class AppHost : IAsyncDisposable
         RelayEndpoint.TryParse(relayArg, out var relay); // null when missing or invalid
         
         var relayNote = relayArg is null ? "" : relay is null ? " Relay ignored: use --relay host:port." : $" Relay: {relay}.";
-        var chat = new ChatService(identity, messages, contacts, port, bindAddress: bindAddress, relay: relay);
+        var files = new FileStore(Path.Combine(dataDir, "files"));
+        var chat = new ChatService(identity, messages, contacts, port, bindAddress: bindAddress, relay: relay, files: files);
         chat.Start();
         
         var info = listenAny ? $"Listening on port {chat.ListenPort}. Reachable at: {string.Join(", ", GetLanAddresses())}" : $"Listening on port {chat.ListenPort}";

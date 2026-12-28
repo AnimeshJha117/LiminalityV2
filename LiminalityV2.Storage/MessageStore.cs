@@ -10,7 +10,7 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
     public MessageStore(string databasePath)
     {
         _connectionString = new SqliteConnectionStringBuilder
-        { DataSource = databasePath }.ToString();
+            { DataSource = databasePath }.ToString();
     }
 
     public void Initialize()
@@ -18,19 +18,19 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            PRAGMA journal_mode = WAL;
-            CREATE TABLE IF NOT EXISTS Messages (
-                Id TEXT PRIMARY KEY,
-                SenderId TEXT NOT NULL,
-                RecipientId TEXT NOT NULL,
-                Sequence INTEGER NOT NULL,
-                SentAt INTEGER NOT NULL,
-                Text TEXT NOT NULL,
-                Signature BLOB NOT NULL,
-                DeliveryStatus INTEGER NOT NULL,
-                UNIQUE (SenderId, RecipientId, Sequence)
-            );
-            """;
+                              PRAGMA journal_mode = WAL;
+                              CREATE TABLE IF NOT EXISTS Messages (
+                                  Id TEXT PRIMARY KEY,
+                                  SenderId TEXT NOT NULL,
+                                  RecipientId TEXT NOT NULL,
+                                  Sequence INTEGER NOT NULL,
+                                  SentAt INTEGER NOT NULL,
+                                  Text TEXT NOT NULL,
+                                  Signature BLOB NOT NULL,
+                                  DeliveryStatus INTEGER NOT NULL,
+                                  UNIQUE (SenderId, RecipientId, Sequence)
+                              );
+                              """;
         command.ExecuteNonQuery();
     }
 
@@ -40,11 +40,11 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT OR IGNORE INTO Messages
-                (Id, SenderId, RecipientId, Sequence, SentAt, Text, Signature, DeliveryStatus)
-            VALUES
-                ($id, $sender, $recipient, $sequence, $sentAt, $text, $signature, $status);
-            """;
+                              INSERT OR IGNORE INTO Messages
+                                  (Id, SenderId, RecipientId, Sequence, SentAt, Text, Signature, DeliveryStatus)
+                              VALUES
+                                  ($id, $sender, $recipient, $sequence, $sentAt, $text, $signature, $status);
+                              """;
         command.Parameters.AddWithValue("$id", message.Id.ToString());
         command.Parameters.AddWithValue("$sender", message.SenderId);
         command.Parameters.AddWithValue("$recipient", message.RecipientId);
@@ -62,12 +62,12 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Id, SenderId, RecipientId, Sequence, SentAt, Text, Signature
-            FROM Messages
-            WHERE (SenderId = $a AND RecipientId = $b)
-               OR (SenderId = $b AND RecipientId = $a)
-            ORDER BY SentAt, Sequence;
-            """;
+                              SELECT Id, SenderId, RecipientId, Sequence, SentAt, Text, Signature
+                              FROM Messages
+                              WHERE (SenderId = $a AND RecipientId = $b)
+                                 OR (SenderId = $b AND RecipientId = $a)
+                              ORDER BY SentAt, Sequence;
+                              """;
         command.Parameters.AddWithValue("$a", userA);
         command.Parameters.AddWithValue("$b", userB);
 
@@ -84,6 +84,7 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
                 reader.GetString(5),
                 (byte[])reader.GetValue(6)));
         }
+
         return messages;
     }
 
@@ -117,10 +118,10 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
                 reader.GetString(5),
                 (byte[])reader.GetValue(6)));
         }
-        
+
         return messages;
     }
-    
+
     public bool SetStatus(Guid id, DeliveryStatus status)
     {
         using var connection = Open();
@@ -135,7 +136,7 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
 
         return command.ExecuteNonQuery() == 1;
     }
-    
+
     public bool Contains(Guid id)
     {
         using var connection = Open();
@@ -145,7 +146,7 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
 
         return command.ExecuteScalar() is not null;
     }
-    
+
     public long GetLastSequence(string senderId, string recipientId)
     {
         using var connection = Open();
@@ -159,7 +160,7 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
 
         return (long)command.ExecuteScalar()!;
     }
-    
+
     // Atomically renumbers unacknowledged messages (descending so UNIQUE never collides).
     public void ReplaceSequences(IReadOnlyList<Message> updated)
     {
@@ -186,17 +187,17 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
 
         transaction.Commit();
     }
-    
-        // Which sequence numbers we hold for one direction of a conversation.
+
+    // Which sequence numbers we hold for one direction of a conversation.
     public List<SequenceRange> GetSequenceRanges(string senderId, string recipientId)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Sequence FROM Messages
-            WHERE SenderId = $sender AND RecipientId = $recipient
-            ORDER BY Sequence;
-            """;
+                              SELECT Sequence FROM Messages
+                              WHERE SenderId = $sender AND RecipientId = $recipient
+                              ORDER BY Sequence;
+                              """;
         command.Parameters.AddWithValue("$sender", senderId);
         command.Parameters.AddWithValue("$recipient", recipientId);
 
@@ -208,7 +209,8 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
     }
 
     // The messages a peer asked for
-    public List<Message> GetMessagesInRanges(string senderId, string recipientId, IReadOnlyList<SequenceRange> ranges, int limit)
+    public List<Message> GetMessagesInRanges(string senderId, string recipientId, IReadOnlyList<SequenceRange> ranges,
+        int limit)
     {
         var messages = new List<Message>();
         using var connection = Open();
@@ -219,12 +221,12 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
 
             using var command = connection.CreateCommand();
             command.CommandText = """
-                SELECT Id, SenderId, RecipientId, Sequence, SentAt, Text, Signature
-                FROM Messages
-                WHERE SenderId = $sender AND RecipientId = $recipient AND Sequence BETWEEN $from AND $to
-                ORDER BY Sequence
-                LIMIT $limit;
-                """;
+                                  SELECT Id, SenderId, RecipientId, Sequence, SentAt, Text, Signature
+                                  FROM Messages
+                                  WHERE SenderId = $sender AND RecipientId = $recipient AND Sequence BETWEEN $from AND $to
+                                  ORDER BY Sequence
+                                  LIMIT $limit;
+                                  """;
             command.Parameters.AddWithValue("$sender", senderId);
             command.Parameters.AddWithValue("$recipient", recipientId);
             command.Parameters.AddWithValue("$from", range.From);
@@ -243,9 +245,10 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
                     (byte[])reader.GetValue(6)));
             }
         }
+
         return messages;
     }
-    
+
     // Was a file with this exact hash and size shared in this conversation? Only messages that
     // are file manifests and contain the hash are loaded, so a long history costs one query.
     public bool IsSharedWith(string localUserId, string peerId, string sha256, long size)
@@ -268,12 +271,49 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
         while (reader.Read())
         {
             // The query only narrows things down: the exact hash and size are still checked here.
-            if (FileAttachment.TryParse(reader.GetString(0), out var attachment) && attachment.Sha256 == sha256 && attachment.Size == size)
+            if (FileAttachment.TryParse(reader.GetString(0), out var attachment) && attachment.Sha256 == sha256 &&
+                attachment.Size == size)
                 return true;
         }
+
         return false;
     }
-    
+
+    // Only the file messages of one conversation (messages whose text is a file manifest),
+    // so scanning for missing files doesn't load the whole chat history.
+    public List<Message> GetFileMessages(string userA, string userB)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+                              SELECT Id, SenderId, RecipientId, Sequence, SentAt, Text, Signature
+                              FROM Messages
+                              WHERE ((SenderId = $a AND RecipientId = $b) OR (SenderId = $b AND RecipientId = $a))
+                                AND substr(Text, 1, $markerLength) = $marker
+                              ORDER BY SentAt, Sequence;
+                              """;
+        command.Parameters.AddWithValue("$a", userA);
+        command.Parameters.AddWithValue("$b", userB);
+        command.Parameters.AddWithValue("$marker", FileAttachment.Marker);
+        command.Parameters.AddWithValue("$markerLength", FileAttachment.Marker.Length);
+
+        var messages = new List<Message>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            messages.Add(new Message(
+                Guid.Parse(reader.GetString(0)),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetInt64(3),
+                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(4)),
+                reader.GetString(5),
+                (byte[])reader.GetValue(6)));
+        }
+
+        return messages;
+    }
+
     private SqliteConnection Open()
     {
         var connection = new SqliteConnection(_connectionString);

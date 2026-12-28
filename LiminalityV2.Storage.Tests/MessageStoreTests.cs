@@ -162,6 +162,23 @@ public sealed class MessageStoreTests : IDisposable
         Assert.False(_store.IsSharedWith(_alice.UserId, _bob.UserId, hash, 10));
     }
     
+    [Fact]
+    public void Only_the_file_messages_of_that_conversation_are_listed()
+    {
+        var file = FileAttachment.Create("a.jpg", 100, new string('a', 64));
+        var other = Identity.Create();
+        _store.Add(MessageSigner.Create(_alice, _bob.UserId, 1, "hello"), DeliveryStatus.Pending);
+        _store.Add(MessageSigner.Create(_alice, _bob.UserId, 2, file.ToText()), DeliveryStatus.Pending);
+        _store.Add(MessageSigner.Create(_bob, _alice.UserId, 1, file.ToText()), DeliveryStatus.Delivered);
+        _store.Add(MessageSigner.Create(_alice, other.UserId, 1, file.ToText()), DeliveryStatus.Pending); // another chat
+
+        var found = _store.GetFileMessages(_alice.UserId, _bob.UserId);
+
+        Assert.Equal(2, found.Count);
+        Assert.All(found, m => Assert.StartsWith(FileAttachment.Marker, m.Text));
+        Assert.DoesNotContain(found, m => m.RecipientId == other.UserId);
+    }
+    
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

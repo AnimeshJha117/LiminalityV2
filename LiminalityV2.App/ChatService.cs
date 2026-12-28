@@ -5,6 +5,8 @@ using LiminalityV2.Crypto;
 using LiminalityV2.Network;
 using LiminalityV2.Storage;
 using System.Net.Sockets;
+using System.Diagnostics;
+using System.Security.Cryptography;
 
 namespace LiminalityV2.App;
 
@@ -48,8 +50,22 @@ public sealed class ChatService : IAsyncDisposable
 
     public bool RelayConnected => _relayClient?.IsConnected ?? false;
     public bool HasRelay => _relay is not null;
+    
+    // --- Files ---
+    private readonly FileStore? _files;
+    private readonly FileTransferService? _fileTransfers;
+    private readonly SemaphoreSlim _downloadSlots = new(2, 2); // at most two downloads at once
+    private readonly ConcurrentDictionary<string, Lazy<Task<FileTransferStatus>>> _running = new();
+    private readonly ConcurrentDictionary<string, FileTransferStatus> _transfers = new();
+    private readonly ConcurrentDictionary<string, DateTime> _nextAttempt = new(); // automatic retries wait for this
 
-    public ChatService(Identity identity, MessageStore messages, ContactStore contacts, int listenPort, IPAddress? bindAddress = null, TimeSpan? retryInterval = null, RelayEndpoint? relay = null, bool autoSync = true, TimeSpan? syncInterval = null)
+    // Files up to this size download automatically. Larger ones wait for the user.
+    public long AutoDownloadLimit { get; set; } = 8L * 1024 * 1024;
+
+    // Raised on a background thread when a download starts, progresses, finishes or fails.
+    public event Action<FileTransferStatus>? FileTransferChanged;
+
+    public ChatService(Identity identity, MessageStore messages, ContactStore contacts, int listenPort, IPAddress? bindAddress = null, TimeSpan? retryInterval = null, RelayEndpoint? relay = null, bool autoSync = true, TimeSpan? syncInterval = null, FileStore? files = null)
     {
         _relay = relay;
         _autoSync = autoSync;
@@ -67,6 +83,14 @@ public sealed class ChatService : IAsyncDisposable
         _sync.Started += OnSyncStarted;
         _sync.Finished += OnSyncFinished;
         _listener.Sync = _sync;
+
+        _files = files;
+        if (files is not null)
+        {
+            _fileTransfers = new FileTransferService(identity.UserId, files, messages);
+            _listener.FileTransfers = _fileTransfers; // serve files over direct and relay connections
+        }
+
         if (relay is not null)
             _relayClient = new RelayClient(identity, relay, _listener.HandleStreamAsync);
     }
@@ -129,6 +153,176 @@ public sealed class ChatService : IAsyncDisposable
     }
 
     public HashSet<Guid> GetUndeliveredIds(string contactId) => _messages.GetUnacknowledged(_identity.UserId, contactId.ToLowerInvariant()).Select(m => m.Id).ToHashSet();
+        public bool IsFileAvailable(string sha256) => _files?.Contains(sha256) ?? false;
+
+    // The latest state of a download that was started in this session, if any.
+    public FileTransferStatus? GetFileTransfer(string sha256) =>
+        _transfers.TryGetValue(sha256, out var status) ? status : null;
+
+    // Copies a file out of the store to a place the user chose ("Save as", "Open").
+    public async Task ExportFileAsync(string sha256, string destinationPath, CancellationToken ct = default)
+    {
+        var files = _files ?? throw new InvalidOperationException("File transfer is not enabled.");
+
+        await using var source = files.OpenRead(sha256);
+        await using var target = new FileStream(destinationPath, FileMode.Create, FileAccess.Write,
+            FileShare.None, 1024 * 1024, FileOptions.Asynchronous);
+        await source.CopyToAsync(target, ct);
+    }
+
+    // Imports the file, then sends its manifest like any other message.
+    // Everything is checked before anything is copied.
+    public async Task<Message> SendFileAsync(string contactId, string path, CancellationToken ct = default)
+    {
+        var files = _files ?? throw new InvalidOperationException("File transfer is not enabled.");
+        var contact = _contacts.Get(contactId) ?? throw new InvalidOperationException("Unknown contact.");
+
+        var info = new FileInfo(path);
+        if (!info.Exists) throw new FileNotFoundException("The file was not found.", path);
+        if (info.Length < 1) throw new ArgumentException("The file is empty.");
+        if (info.Length > FileAttachment.MaxSize)
+            throw new ArgumentException($"The file is larger than {FileAttachment.MaxSize / (1024 * 1024)} MB.");
+        if (IsSyncing(contact.UserId))
+            throw new InvalidOperationException("Syncing messages. Please try again in a moment.");
+
+        var stored = await files.ImportFileAsync(path, ct); // copies and hashes in one pass
+        var attachment = FileAttachment.Create(FileNames.Sanitize(info.Name), stored.Size, stored.Sha256);
+        return Send(contact.UserId, attachment.ToText());
+    }
+
+    // Downloads the file a message refers to, from the other person in that conversation.
+    // Several requests for the same file share one transfer.
+    public async Task<FileTransferStatus> DownloadFileAsync(Message message, CancellationToken ct = default)
+    {
+        if (_files is null) throw new InvalidOperationException("File transfer is not enabled.");
+        if (!FileAttachment.TryParse(message.Text, out var file))
+            throw new ArgumentException("Not a file message.", nameof(message));
+
+        if (_files.Contains(file.Sha256))
+            return Publish(new FileTransferStatus(file.Sha256, FileTransferState.Completed, file.Size, file.Size));
+
+        // For a file we sent, the other person holds it too (that is how a lost copy is recovered).
+        var peerId = message.SenderId == _identity.UserId ? message.RecipientId : message.SenderId;
+
+        // The entry exists before the download starts, so a fast finish can't leave a stale one behind.
+        var running = _running.GetOrAdd(file.Sha256,
+            _ => new Lazy<Task<FileTransferStatus>>(() => RunDownloadAsync(file, peerId)));
+        return await running.Value.WaitAsync(ct); // the caller's token only stops it waiting
+    }
+
+    private async Task<FileTransferStatus> RunDownloadAsync(FileAttachment file, string peerId)
+    {
+        var ct = _cts.Token;
+        try
+        {
+            await _downloadSlots.WaitAsync(ct);
+            try
+            {
+                if (_files!.Contains(file.Sha256))
+                    return Publish(new FileTransferStatus(file.Sha256, FileTransferState.Completed, file.Size, file.Size));
+
+                Publish(new FileTransferStatus(file.Sha256, FileTransferState.Downloading,
+                    _files.PartialLength(file.Sha256), file.Size));
+
+                var contact = _contacts.Get(peerId);
+                if (contact is null) return Fail(file, "Unknown contact.", TimeSpan.FromMinutes(10));
+
+                using var client = await OpenConnectionAsync(contact, ct);
+                if (client is null) return Fail(file, "The contact is not reachable.", TimeSpan.FromSeconds(60));
+
+                using var channel = await SecureChannel.ConnectAsync(client.GetStream(), _identity, contact.UserId, ct);
+                var progress = new ThrottledProgress(bytes => Publish(new FileTransferStatus(file.Sha256, FileTransferState.Downloading, bytes, file.Size)));
+
+                switch (await _fileTransfers!.DownloadAsync(channel, file.Sha256, file.Size, progress, ct))
+                {
+                    case FileTransferResult.Completed:
+                        _nextAttempt.TryRemove(file.Sha256, out _);
+                        return Publish(new FileTransferStatus(file.Sha256, FileTransferState.Completed, file.Size, file.Size));
+                    case FileTransferResult.Rejected:
+                        return Fail(file, "The contact no longer has this file.", TimeSpan.FromMinutes(10));
+                    default:
+                        return Fail(file, "The file arrived damaged. Try again.", TimeSpan.FromSeconds(60));
+                }
+            }
+            finally
+            {
+                _downloadSlots.Release();
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return new FileTransferStatus(file.Sha256, FileTransferState.Failed, 0, file.Size, "Cancelled.");
+        }
+        catch (Exception)
+        {
+            // A dropped connection, a timeout or a misbehaving peer. What already arrived is kept, so it resumes.
+            return Fail(file, "The transfer was interrupted. It will resume.", TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            _running.TryRemove(file.Sha256, out _);
+        }
+    }
+
+    private FileTransferStatus Publish(FileTransferStatus status)
+    {
+        _transfers[status.Sha256] = status;
+        try { FileTransferChanged?.Invoke(status); }
+        catch (Exception) { /* a faulty handler must not break a transfer */ }
+        return status;
+    }
+
+    private FileTransferStatus Fail(FileAttachment file, string reason, TimeSpan retryAfter)
+    {
+        _nextAttempt[file.Sha256] = DateTime.UtcNow + retryAfter; // only automatic retries wait
+        return Publish(new FileTransferStatus(file.Sha256, FileTransferState.Failed, _files?.PartialLength(file.Sha256) ?? 0, file.Size, reason));
+    }
+
+    // Delivers queued messages, then fetches any small files we are missing.
+    private async Task MaintainQuietlyAsync(string contactId, CancellationToken ct)
+    {
+        await FlushQuietlyAsync(contactId, ct);
+        await FetchMissingFilesQuietlyAsync(contactId, ct);
+    }
+
+    private async Task FetchMissingFilesQuietlyAsync(string contactId, CancellationToken ct)
+    {
+        if (_files is null) return;
+
+        try
+        {
+            foreach (var message in _messages.GetFileMessages(_identity.UserId, contactId.ToLowerInvariant()))
+            {
+                if (ct.IsCancellationRequested) return;
+                if (!FileAttachment.TryParse(message.Text, out var file)) continue;
+                if (file.Size > AutoDownloadLimit || _files.Contains(file.Sha256) || !MayAttempt(file.Sha256)) continue;
+
+                await DownloadFileAsync(message, ct); // one at a time within a scan
+            }
+        }
+        catch (Exception)
+        {
+            // Offline or shutting down: the next scan tries again.
+        }
+    }
+
+    private bool MayAttempt(string sha256) => !_running.ContainsKey(sha256) && (!_nextAttempt.TryGetValue(sha256, out var due) || DateTime.UtcNow >= due);
+
+    // A file message just arrived: fetch it straight away when it is small enough.
+    private void AutoFetch(Message message)
+    {
+        if (_files is null || message.SenderId == _identity.UserId) return;
+        if (!FileAttachment.TryParse(message.Text, out var file)) return;
+        if (file.Size > AutoDownloadLimit || _files.Contains(file.Sha256)) return;
+
+        _ = DownloadQuietlyAsync(message);
+    }
+
+    private async Task DownloadQuietlyAsync(Message message)
+    {
+        try { await DownloadFileAsync(message, _cts.Token); }
+        catch (Exception) { /* the next scan tries again */ }
+    }
     
     // Tries to deliver everything still queued for this contact. Returns how many arrived.
     public async Task<int> FlushAsync(string contactId, CancellationToken ct = default)
@@ -238,7 +432,7 @@ public sealed class ChatService : IAsyncDisposable
     private async Task CatchUpAsync(string contactId, CancellationToken ct)
     {
         if (_autoSync) await SyncQuietlyAsync(contactId, ct);
-        await FlushQuietlyAsync(contactId, ct);
+        await MaintainQuietlyAsync(contactId, ct);
     }
 
     private async Task SyncQuietlyAsync(string contactId, CancellationToken ct)
@@ -278,6 +472,11 @@ public sealed class ChatService : IAsyncDisposable
     {
         _syncCount.AddOrUpdate(peerId, 0, (_, count) => Math.Max(0, count - 1));
         _lastSync[peerId] = DateTime.UtcNow;
+        if (recovered > 0)
+        {
+            try { _ = FetchMissingFilesQuietlyAsync(peerId, _cts.Token); }
+            catch (ObjectDisposedException) { /* shutting down */ }
+        }
         try { SyncFinished?.Invoke(peerId, recovered); } catch (Exception) { }
     }
     
@@ -287,7 +486,7 @@ public sealed class ChatService : IAsyncDisposable
         try
         {
             while (await timer.WaitForNextTickAsync(ct))
-                await Task.WhenAll(_contacts.GetAll().Select(c => FlushQuietlyAsync(c.UserId, ct)));
+                await Task.WhenAll(_contacts.GetAll().Select(c => MaintainQuietlyAsync(c.UserId, ct)));
         }
         catch (OperationCanceledException)
         { /*shutting down*/ }
@@ -315,6 +514,7 @@ public sealed class ChatService : IAsyncDisposable
     {
         OnReceived(message);
         RaiseNewMessage(message);
+        AutoFetch(message);
     }
 
     // Restored by sync: the window always hears about it (so it can refresh), but it only counts as news when we already had history with this contact.
@@ -333,13 +533,20 @@ public sealed class ChatService : IAsyncDisposable
     
     private void OnPeerAuthenticated(string peerId)
     {
-        try { _ = FlushQuietlyAsync(peerId, _cts.Token); }
+        try { _ = MaintainQuietlyAsync(peerId, _cts.Token); }
         catch (ObjectDisposedException) { /* shutting down */ }
     }
 
     public async ValueTask DisposeAsync()
     {
         _cts.Cancel();
+        
+        foreach (var running in _running.Values)
+        {
+            try { await running.Value.WaitAsync(TimeSpan.FromSeconds(5)); }
+            catch (Exception) { /* cancelled or failed: nothing left to clean up */ }
+        }
+        
         if (_relayClient is not null) await _relayClient.DisposeAsync();
         await _listener.DisposeAsync();
         if (_retryLoop is not null) await _retryLoop;
@@ -398,5 +605,23 @@ public sealed class ChatService : IAsyncDisposable
         public List<SequenceRange> GetSequenceRanges(string senderId, string recipientId) => _inner.GetSequenceRanges(senderId, recipientId);
 
         public List<Message> GetMessagesInRanges(string senderId, string recipientId, IReadOnlyList<SequenceRange> ranges, int limit) => _inner.GetMessagesInRanges(senderId, recipientId, ranges, limit);
+    }
+    
+    // Download progress arrives with every 256 KiB chunk: pass it on at most ten times a second.
+    private sealed class ThrottledProgress : IProgress<long>
+    {
+        private readonly Action<long> _report;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private long _lastMs = -1000;
+
+        public ThrottledProgress(Action<long> report) => _report = report;
+
+        public void Report(long bytes)
+        {
+            var now = _clock.ElapsedMilliseconds;
+            if (now - _lastMs < 100) return;
+            _lastMs = now;
+            _report(bytes);
+        }
     }
 }

@@ -5,6 +5,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:core="using:LiminalityV2.Core"
+        xmlns:svg="clr-namespace:Avalonia.Svg.Skia;assembly=Svg.Controls.Skia.Avalonia"
         mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="680"
         MinWidth="720" MinHeight="460"
         x:Class="LiminalityV2.Desktop.Views.MainWindow"
@@ -86,6 +87,12 @@
         <Style Selector="ListBox.messages ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
         </Style>
+        <Style Selector="Button.closeBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#E81123" />
+        </Style>
+        <Style Selector="Button.closeBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#C50F1F" />
+        </Style>
     </Window.Styles>
 
     <Border Background="Transparent"
@@ -103,10 +110,60 @@
                     Opacity="{Binding Theme.Background.ScrimOpacity}"
                     IsHitTestVisible="False" />
 
-            <Grid ColumnDefinitions="Auto,*,Auto">
+            <Grid RowDefinitions="40,*" ColumnDefinitions="Auto,*,Auto">
+                <!-- Custom title bar -->
+                <Grid Grid.Row="0"
+                      Grid.ColumnSpan="3"
+                      ColumnDefinitions="Auto,*,Auto"
+                      Height="40"
+                      Background="Transparent"
+                      PointerPressed="TitleBar_PointerPressed">
+                    <Image Grid.Column="0"
+                           Source="/Assets/avalonia-logo.ico"
+                           Width="22"
+                           Height="22"
+                           Margin="14,0,8,0"
+                           Stretch="Uniform"
+                           VerticalAlignment="Center" />
+
+                    <TextBlock Grid.Column="1"
+                               Text="Liminality"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               FontWeight="Regular"
+                               FontSize="14" />
+
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Stretch">
+                        <Button Classes="iconBtn"
+                                Width="44"
+                                Height="40"
+                                Click="Minimize_Click"
+                                ToolTip.Tip="Minimize">
+                            <Image Source="{svg:SvgImage /Assets/minimize.svg}" Width="18" Height="18" VerticalAlignment="Bottom"/>
+                        </Button>
+
+                        <Button Classes="iconBtn"
+                                Width="44"
+                                Height="40"
+                                Click="ToggleMaximize_Click"
+                                ToolTip.Tip="Maximize">
+                            <Image Source="{svg:SvgImage /Assets/maximize.svg}" Width="16" Height="16" />
+                        </Button>
+
+                        <Button Classes="iconBtn closeBtn"
+                                Width="44"
+                                Height="40"
+                                Click="CloseToTray_Click"
+                                ToolTip.Tip="Close to tray">
+                            <Image Source="{svg:SvgImage /Assets/close.svg}" Width="18" Height="18" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
 
                 <!-- LEFT PANEL -->
-                <Border Grid.Column="0"
+                <Border Grid.Row="1" Grid.Column=""
                         Width="{Binding LeftPanelWidth}"
                         BorderBrush="#22808080"
                         CornerRadius="10"
@@ -126,19 +183,27 @@
                                     <Button Grid.Column="0" Classes="iconBtn"
                                             Command="{Binding ToggleLeftPanelCommand}"
                                             ToolTip.Tip="Collapse contacts">
-                                        <PathIcon Width="16" Height="16"
-                                                  Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" />
+                                        <Image Source="{svg:SvgImage /Assets/menu.svg}" Width="18" Height="18" />
                                     </Button>
-                                    <TextBox Grid.Column="1"
-                                             Text="{Binding ContactSearchText}"
-                                             Watermark="Search contacts"
-                                             CornerRadius="12"
-                                             VerticalContentAlignment="Center" />
+                                    <Grid Grid.Column="1">
+                                        <TextBox Text="{Binding ContactSearchText}"
+                                                 Watermark="Search contacts"
+                                                 CornerRadius="12"
+                                                 Padding="8,0,8,0"
+                                                 VerticalContentAlignment="Center" />
+
+                                        <Image Source="{svg:SvgImage /Assets/search.svg}"
+                                               Width="15"
+                                               Height="15"
+                                               Margin="0,0,10,0"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center"
+                                               IsHitTestVisible="False" />
+                                    </Grid>
                                     <Button Grid.Column="2" Classes="iconBtn"
                                             Command="{Binding OpenAddContactCommand}"
                                             ToolTip.Tip="Add contact">
-                                        <PathIcon Width="16" Height="16"
-                                                  Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" />
+                                        <Image Source="{svg:SvgImage /Assets/plus.svg}" Width="18" Height="18" />
                                     </Button>
                                 </Grid>
 
@@ -148,19 +213,17 @@
                                     <Button Classes="iconBtn"
                                             Command="{Binding ToggleLeftPanelCommand}"
                                             ToolTip.Tip="Expand contacts">
-                                        <PathIcon Width="16" Height="16"
-                                                  Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" />
+                                        <Image Source="{svg:SvgImage /Assets/menu.svg}" Width="18" Height="18" />
                                     </Button>
                                     <Button Classes="iconBtn"
                                             Command="{Binding OpenAddContactCommand}"
                                             ToolTip.Tip="Add contact">
-                                        <PathIcon Width="16" Height="16"
-                                                  Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" />
+                                        <Image Source="{svg:SvgImage /Assets/plus.svg}" Width="18" Height="18" />
                                     </Button>
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- Contacts list (no raw ID shown) -->
+                            <!-- Contacts list -->
                             <ListBox Grid.Row="1"
                                      Classes="contacts"
                                      Classes.collapsed="{Binding IsLeftPanelCollapsed}"
@@ -267,7 +330,7 @@
                 </Border>
 
                 <!-- CENTER CHAT PANEL -->
-                <Panel Grid.Column="1">
+                <Panel Grid.Row="1" Grid.Column="1">
                     <Grid RowDefinitions="Auto,*,Auto,Auto">
 
                         <!-- Header -->
@@ -288,8 +351,7 @@
                                         Command="{Binding ToggleRightPanelCommand}"
                                         IsEnabled="{Binding HasSelectedContact}"
                                         ToolTip.Tip="Toggle contact profile">
-                                    <PathIcon Width="18" Height="18"
-                                              Data="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z" />
+                                    <Image Source="{svg:SvgImage /Assets/file-user.svg}" Width="18" Height="18" />
                                 </Button>
                             </Grid>
                         </Border>
@@ -301,6 +363,12 @@
                                  ItemsSource="{Binding Messages}"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  Padding="12,8">
+                            <ListBox.Styles>
+                                <Style Selector="ScrollBar">
+                                    <Setter Property="ShowDelay" Value="0" />
+                                    <Setter Property="HideDelay" Value="0:0:0.10" />
+                                </Style>
+                            </ListBox.Styles>
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ChatItem">
                                     <Border Padding="10,6"
@@ -408,26 +476,28 @@
 
                         <!-- Bottom typing area -->
                         <Grid Grid.Row="3"
-                              ColumnDefinitions="*,Auto"
-                              ColumnSpacing="8"
                               Margin="12,4,12,12"
                               IsEnabled="{Binding CanType}">
-                            <TextBox Grid.Column="0"
-                                     Text="{Binding DraftText}"
-                                     Watermark="Type a message"
+
+                            <TextBox Text="{Binding DraftText}"
+                                     Watermark="{Binding SelectedContact.DisplayName, StringFormat='Message {0}'}"
                                      CornerRadius="10"
-                                     Padding="12,8"
-                                     VerticalContentAlignment="Center">
-                                <TextBox.KeyBindings>
-                                    <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />
-                                </TextBox.KeyBindings>
-                            </TextBox>
-                            <Button Grid.Column="1" Classes="iconBtn"
+                                     Padding="12,8,44,8"
+                                     VerticalContentAlignment="Center" />
+
+                            <Button Classes="iconBtn"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
                                     Command="{Binding SendCommand}"
                                     ToolTip.Tip="Send"
-                                    Padding="10">
-                                <PathIcon Width="18" Height="18" Data="M2,21L23,12L2,3V10L17,12L2,14V21Z" />
+                                    Padding="8"
+                                    Margin="0,0,6,0"
+                                    Background="Transparent">
+                                <Image Source="{svg:SvgImage /Assets/send-horizontal.svg}"
+                                       Width="18"
+                                       Height="18" />
                             </Button>
+
                         </Grid>
                     </Grid>
 
@@ -435,7 +505,7 @@
                     <Border Background="#B3000000" IsVisible="{Binding IsSyncing}">
 
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
-                            <TextBlock Text="Syncing messages…" FontSize="20" FontWeight="SemiBold" Foreground="White"
+                            <TextBlock Text="Syncing messages…" FontSize="20" FontWeight="Regular" Foreground="White"
                                        HorizontalAlignment="Center" />
                             <ProgressBar IsIndeterminate="True" Width="180" />
                             <TextBlock Text="Sending is paused for a moment." Foreground="White" Opacity="0.8"
@@ -445,7 +515,7 @@
                 </Panel>
 
                 <!-- RIGHT PANEL -->
-                <Border Grid.Column="2"
+                <Border Grid.Row="1" Grid.Column="2"
                         Width="270"
                         IsVisible="{Binding IsRightPanelVisible}"
                         BorderBrush="#22808080"
@@ -496,8 +566,9 @@
                                                 Command="{Binding StartRenameCommand}"
                                                 ToolTip.Tip="Rename contact">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <PathIcon Width="13" Height="13"
-                                                          Data="M20.71,7.04C21.1,6.65 21.1,6.02 20.71,5.63L18.37,3.29C17.98,2.9 17.35,2.9 16.96,3.29L15.13,5.12L18.88,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z" />
+                                                <Image Source="{svg:SvgImage /Assets/edit.svg}"
+                                                       Width="13"
+                                                       Height="13" />
                                                 <TextBlock Text="Rename" FontSize="12" />
                                             </StackPanel>
                                         </Button>
@@ -519,26 +590,25 @@
 
                                     <Separator />
 
-                                    <!-- Contact ID: hidden by default -->
+                                    <!-- Contact ID -->
                                     <StackPanel Spacing="6">
                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
                                             <TextBlock Grid.Column="0" Text="USER ID" FontSize="11"
                                                        FontWeight="SemiBold" Opacity="0.65" VerticalAlignment="Center" />
                                             <Button Grid.Column="1" Classes="iconBtn" Click="CopyContactId_Click"
                                                     ToolTip.Tip="Copy">
-                                                <PathIcon Width="14" Height="14"
-                                                          Data="M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z" />
+                                                <Image Source="{svg:SvgImage /Assets/copy.svg}" Width="15" Height="15" />
                                             </Button>
                                             <Button Grid.Column="2" Classes="iconBtn"
                                                     Command="{Binding ToggleContactIdRevealCommand}"
                                                     ToolTip.Tip="{Binding ContactIdRevealTooltip}">
                                                 <Panel>
-                                                    <PathIcon Width="15" Height="15"
-                                                              IsVisible="{Binding IsContactIdHidden}"
-                                                              Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" />
-                                                    <PathIcon Width="15" Height="15"
-                                                              IsVisible="{Binding IsContactIdRevealed}"
-                                                              Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z" />
+                                                    <Image Source="{svg:SvgImage /Assets/eye.svg}"
+                                                           Width="15" Height="15"
+                                                           IsVisible="{Binding IsContactIdHidden}" />
+                                                    <Image Source="{svg:SvgImage /Assets/eye-off.svg}"
+                                                           Width="15" Height="15"
+                                                           IsVisible="{Binding IsContactIdRevealed}" />
                                                 </Panel>
                                             </Button>
                                         </Grid>
@@ -566,7 +636,7 @@
                 </Border>
 
                 <!-- ADD CONTACT -->
-                <Border Grid.ColumnSpan="3" Background="#99000000" IsVisible="{Binding IsAddContactOpen}">
+                <Border Grid.Row="1" Grid.ColumnSpan="3" Background="#99000000" IsVisible="{Binding IsAddContactOpen}">
                     <Border Width="400"
                             Padding="22"
                             CornerRadius="12"
@@ -606,6 +676,32 @@
                     </Border>
                 </Border>
             </Grid>
+            
+            <Border Background="Transparent" HorizontalAlignment="Stretch"
+                    VerticalAlignment="Top" Height="6" Cursor="SizeNorthSouth"
+                    PointerPressed="ResizeTop_PointerPressed" />
+            <Border Background="Transparent" HorizontalAlignment="Stretch"
+                    VerticalAlignment="Bottom" Height="6" Cursor="SizeNorthSouth"
+                    PointerPressed="ResizeBottom_PointerPressed" />
+            <Border Background="Transparent" HorizontalAlignment="Left"
+                    VerticalAlignment="Stretch" Width="6" Cursor="SizeWestEast"
+                    PointerPressed="ResizeLeft_PointerPressed" />
+            <Border Background="Transparent" HorizontalAlignment="Right"
+                    VerticalAlignment="Stretch" Width="6" Cursor="SizeWestEast"
+                    PointerPressed="ResizeRight_PointerPressed" />
+            <Border Background="Transparent" HorizontalAlignment="Left"
+                    VerticalAlignment="Top" Width="10" Height="10" Cursor="TopLeftCorner"
+                    PointerPressed="ResizeTopLeft_PointerPressed" />
+            <Border Background="Transparent" HorizontalAlignment="Right"
+                    VerticalAlignment="Top" Width="10" Height="10" Cursor="TopRightCorner"
+                    PointerPressed="ResizeTopRight_PointerPressed" />
+            <Border Background="Transparent" HorizontalAlignment="Left"
+                    VerticalAlignment="Bottom" Width="10" Height="10" Cursor="TopRightCorner"
+                    PointerPressed="ResizeBottomLeft_PointerPressed" />
+            <Border Background="Transparent" HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom" Width="10" Height="10" Cursor="TopLeftCorner"
+                    PointerPressed="ResizeBottomRight_PointerPressed" />
+            
         </Panel>
     </Border>
 </Window>

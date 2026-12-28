@@ -19,6 +19,27 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
 
     [ObservableProperty] private string _profileMessage = "";
     [ObservableProperty] private string _themeMessage = "";
+    
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDisplayNameReadOnly))]
+    private bool _isEditingDisplayName;
+
+    [ObservableProperty]
+    private string _displayNameDraft = "";
+
+    public bool IsDisplayNameReadOnly => !IsEditingDisplayName;
+    [RelayCommand]
+    private void BeginEditDisplayName()
+    {
+        DisplayNameDraft = Main.UiState.DisplayName;
+        IsEditingDisplayName = true;
+    }
+
+    [RelayCommand]
+    private void CancelDisplayNameEdit()
+    {
+        IsEditingDisplayName = false;
+    }
 
     public bool IsMyIdHidden => !IsMyIdRevealed;
     public string MyIdRevealTooltip => IsMyIdRevealed ? "Hide ID" : "Show ID";
@@ -30,6 +51,7 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
     public ProfileSettingsViewModel(MainViewModel main)
     {
         Main = main;
+        DisplayNameDraft = Main.UiState.DisplayName;
     }
 
     [RelayCommand]
@@ -38,6 +60,12 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
     [RelayCommand]
     private void SaveProfile()
     {
+        if (IsEditingDisplayName)
+        {
+            Main.UiState.DisplayName = DisplayedMyId;
+            IsEditingDisplayName = false;
+        }
+        
         Main.UiState.Normalize();
         Main.UiStateService?.Save(Main.UiState);
         ProfileMessage = "Profile saved.";
