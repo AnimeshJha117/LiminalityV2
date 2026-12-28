@@ -62,7 +62,7 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
     {
         if (IsEditingDisplayName)
         {
-            Main.UiState.DisplayName = DisplayedMyId;
+            Main.UiState.DisplayName = DisplayNameDraft;
             IsEditingDisplayName = false;
         }
         
