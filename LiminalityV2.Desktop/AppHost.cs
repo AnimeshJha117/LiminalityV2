@@ -42,23 +42,28 @@ public sealed class AppHost : IAsyncDisposable
     public ChatService Chat { get; }
     public string ListenInfo { get; }
     public string DataDir { get; }
+    public string FilesDir { get; }
 
-    private AppHost(ChatService chat, string listenInfo, string dataDir)
+    private AppHost(ChatService chat, string listenInfo, string dataDir, string filesDir)
     {
         Chat = chat;
         ListenInfo = listenInfo;
         DataDir = dataDir;
+        FilesDir = filesDir;
     }
 
     public static AppHost Create(string[] args, Identity identity)
     {
-        var dataDir = GetDataDir(args);
+        var locations = StorageLocations.Resolve(args);
+        var dataDir = locations.DataDir;
         var port = int.TryParse(GetArg(args, "--port"), out var p) ? p : DefaultPort;
 
         Directory.CreateDirectory(dataDir);
+        Directory.CreateDirectory(locations.FilesDir);
+
         var messages = new MessageStore(Path.Combine(dataDir, "messages.db"));
         messages.Initialize();
-        
+
         var contacts = new ContactStore(Path.Combine(dataDir, "contacts.db"));
         contacts.Initialize();
         
@@ -69,12 +74,12 @@ public sealed class AppHost : IAsyncDisposable
         RelayEndpoint.TryParse(relayArg, out var relay); // null when missing or invalid
         
         var relayNote = relayArg is null ? "" : relay is null ? " Relay ignored: use --relay host:port." : $" Relay: {relay}.";
-        var files = new FileStore(Path.Combine(dataDir, "files"));
+        var files = new FileStore(locations.FilesDir);
         var chat = new ChatService(identity, messages, contacts, port, bindAddress: bindAddress, relay: relay, files: files);
         chat.Start();
         
         var info = listenAny ? $"Listening on port {chat.ListenPort}. Reachable at: {string.Join(", ", GetLanAddresses())}" : $"Listening on port {chat.ListenPort}";
-        return new AppHost(chat, info + relayNote, dataDir);
+        return new AppHost(chat, info + relayNote, dataDir, locations.FilesDir);
     }
 
     private static string? GetArg(string[] args, string name)
@@ -83,13 +88,12 @@ public sealed class AppHost : IAsyncDisposable
         return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
     }
     
-    private static string GetDataDir(string[] args) => GetArg(args, "--data") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LiminalityV2");
-
     [SupportedOSPlatform("windows")]
     public static IdentityStore OpenIdentityStore(string[] args)
     {
-        var dataDir = GetDataDir(args);
+        var dataDir = StorageLocations.Resolve(args).DataDir;
         Directory.CreateDirectory(dataDir);
+
         return new IdentityStore(Path.Combine(dataDir, "identity.key"), new DpapiKeyProtector());
     }
     

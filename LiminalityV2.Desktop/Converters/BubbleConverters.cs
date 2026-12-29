@@ -21,6 +21,20 @@ public sealed class BubbleAlignmentConverter : IMultiValueConverter
     }
 }
 
+public sealed class BubbleCopyColumnConverter : IMultiValueConverter
+{
+    public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values.Count < 3 || values[0] is not bool isMine)
+            return parameter?.ToString() == "Copy" ? 1 : 0;
+
+        var alignment = isMine ? values[1] : values[2];
+        var isRightAligned = alignment is BubbleAlignment.Right;
+
+        return parameter?.ToString() == "Copy" ? (isRightAligned ? 3 : 1) : (isRightAligned ? 4 : 0);
+    }
+}
+
 public sealed class BubbleBrushConverter : IMultiValueConverter
 {
     public static readonly BubbleBrushConverter Instance = new();

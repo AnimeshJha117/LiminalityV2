@@ -30,6 +30,7 @@ public partial class App : Application
             // The app only quits when asked to, not when the last window closes.
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var args = desktop.Args ?? Array.Empty<string>();
+            var locations = StorageLocations.Resolve(args);
             var store = AppHost.OpenIdentityStore(args);
 
             // Normal start: use the saved identity. First run, or --new-identity: set one up.
@@ -40,7 +41,7 @@ public partial class App : Application
             }
             else
             {
-                var setup = new SetupViewModel(new IdentitySetup(store));
+                var setup = new SetupViewModel(new IdentitySetup(store), locations, new DpapiKeyProtector());
                 var setupWindow = new SetupWindow { DataContext = setup };
                 setupWindow.Closed += (_, _) =>
                 {
@@ -89,7 +90,11 @@ public partial class App : Application
             uiStateService.Save(viewModel.UiState);
         };
         
-        main = new MainWindow { DataContext = viewModel };
+        main = new MainWindow
+        {
+            DataContext = viewModel,
+            FilesDir = host.FilesDir
+        };
 
         // The X button hides the window to the tray instead of quitting, so the app keeps
         // receiving messages. The tray menu's Exit closes it.

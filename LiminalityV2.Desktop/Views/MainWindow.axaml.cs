@@ -26,10 +26,22 @@ public partial class MainWindow : Window
     private ProfileSettingsWindow? _settingsWindow;
     private bool _isRestoringHistoryScroll;
     private ScrollViewer? _messageScrollViewer;
+    public string FilesDir { get; set; } = "";
 
     public MainWindow()
     {
         InitializeComponent();
+        
+        _copyButtonHideTimer.Tick += (_, _) =>
+        {
+            _copyButtonHideTimer.Stop();
+
+            if (_hoveredCopyItem is { } item)
+            {
+                item.IsCopyButtonVisible = false;
+                _hoveredCopyItem = null;
+            }
+        };
         
         Opened += (_, _) =>
         {
@@ -57,11 +69,46 @@ public partial class MainWindow : Window
     private void ResizeTopRight_PointerPressed(object? sender, PointerPressedEventArgs e) => BeginResizeDrag(WindowEdge.NorthEast, e);
     private void ResizeBottomLeft_PointerPressed(object? sender, PointerPressedEventArgs e) => BeginResizeDrag(WindowEdge.SouthWest, e);
     private void ResizeBottomRight_PointerPressed(object? sender, PointerPressedEventArgs e) => BeginResizeDrag(WindowEdge.SouthEast, e);
+    private ChatItem? _hoveredCopyItem;
+    private readonly DispatcherTimer _copyButtonHideTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     
     private async void CopyContactId_Click(object? sender, RoutedEventArgs e)
     {
         if (DataContext is MainViewModel vm && vm.SelectedContact is { } contact && Clipboard is { } clipboard)
             await clipboard.SetTextAsync(contact.UserId);
+    }
+    
+    private void MessageRow_PointerEntered(object? sender, PointerEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not ChatItem item)
+            return;
+
+        _copyButtonHideTimer.Stop();
+
+        if (_hoveredCopyItem is { } previous && previous != item)
+            previous.IsCopyButtonVisible = false;
+
+        _hoveredCopyItem = item;
+        item.IsCopyButtonVisible = true;
+    }
+
+    private void MessageRow_PointerExited(object? sender, PointerEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ChatItem item &&
+            ReferenceEquals(_hoveredCopyItem, item))
+        {
+            _copyButtonHideTimer.Stop();
+            _copyButtonHideTimer.Start();
+        }
+    }
+
+    private async void CopyMessage_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: ChatItem item } &&
+            Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(item.Text);
+        }
     }
 
     private void UserCard_Click(object? sender, RoutedEventArgs e)
@@ -220,8 +267,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var openDirectory = Path.Combine(
-                Path.GetTempPath(), "LiminalityV2", "OpenedFiles");
+            var openDirectory = Path.Combine(FilesDir, "Files");
             Directory.CreateDirectory(openDirectory);
 
             // The destination uses the validated hash, not the incoming file name.
@@ -334,5 +380,32 @@ public partial class MainWindow : Window
         var bottomOffset = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
         scroll.Offset = new Vector(scroll.Offset.X, bottomOffset);
         UpdateJumpToLatestVisibility(scroll);
+    }
+    
+    private async void AttachmentAction_Click(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm || (sender as Control)?.DataContext is not ChatItem item ||
+            item.Attachment is null)
+            return;
+
+        if (!item.IsAvailable)
+        {
+            vm.DownloadAttachmentCommand.Execute(item);
+            return;
+        }
+
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save attachment as",
+            SuggestedFileName = item.AttachmentDisplayName
+        });
+
+        if (file?.TryGetLocalPath() is not { } path)
+            return;
+
+        try
+        { await vm.ExportAttachmentAsync(item, path); }
+        catch (Exception ex)
+        { vm.SendError = ex.Message; }
     }
 }

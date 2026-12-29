@@ -31,6 +31,7 @@
         <conv:BlurEffectConverter x:Key="BlurEffectConverter" />
         <conv:RelayDotBrushConverter x:Key="RelayDotBrushConverter" />
         <conv:BubbleAlignmentConverter x:Key="BubbleAlignmentConverter" />
+        <conv:BubbleCopyColumnConverter x:Key="BubbleCopyColumnConverter" />
         <conv:BubbleBrushConverter x:Key="BubbleBrushConverter" />
         <conv:BubbleBorderBrushConverter x:Key="BubbleBorderBrushConverter" />
         <conv:BubbleBorderThicknessConverter x:Key="BubbleBorderThicknessConverter" />
@@ -93,6 +94,13 @@
         </Style>
         <Style Selector="Button.closeBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#C50F1F" />
+        </Style>
+        <Style Selector="Button.messageCopy:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#22FFFFFF" />
+        </Style>
+
+        <Style Selector="Button.messageCopy:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#44FFFFFF" />
         </Style>
     </Window.Styles>
 
@@ -395,168 +403,208 @@
                             </ListBox.Styles>
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ChatItem">
-                                    <Border Padding="10,6"
-                                            Margin="0,2"
-                                            MaxWidth="460">
-                                        <Border.HorizontalAlignment>
-                                            <MultiBinding Converter="{StaticResource BubbleAlignmentConverter}">
-                                                <Binding Path="IsMine" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment" />
-                                            </MultiBinding>
-                                        </Border.HorizontalAlignment>
-                                        <Border.Background>
-                                            <MultiBinding Converter="{StaticResource BubbleBrushConverter}">
-                                                <Binding Path="IsMine" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.BackgroundColor" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Opacity" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BackgroundColor" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Opacity" />
-                                            </MultiBinding>
-                                        </Border.Background>
-                                        <Border.BorderBrush>
-                                            <MultiBinding Converter="{StaticResource BubbleBorderBrushConverter}">
-                                                <Binding Path="IsMine" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.BorderColor" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BorderColor" />
-                                            </MultiBinding>
-                                        </Border.BorderBrush>
-                                        <Border.BorderThickness>
-                                            <MultiBinding Converter="{StaticResource BubbleBorderThicknessConverter}">
-                                                <Binding Path="IsMine" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.BorderThickness" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BorderThickness" />
-                                            </MultiBinding>
-                                        </Border.BorderThickness>
-                                        <Border.CornerRadius>
-                                            <MultiBinding Converter="{StaticResource BubbleCornerRadiusConverter}">
-                                                <Binding Path="IsMine" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.CornerRadius" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.CornerRadius" />
-                                            </MultiBinding>
-                                        </Border.CornerRadius>
-                                        <Border.BoxShadow>
-                                            <MultiBinding Converter="{StaticResource BubbleBoxShadowConverter}">
-                                                <Binding Path="IsMine" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowEnabled" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowColor" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowBlur" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowSpread" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowOffsetX" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowOffsetY" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowOpacity" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowEnabled" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowColor" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowBlur" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowSpread" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOffsetX" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOffsetY" />
-                                                <Binding
-                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOpacity" />
-                                            </MultiBinding>
-                                        </Border.BoxShadow>
-                                        <StackPanel Spacing="6">
-                                            <!-- Ordinary text messages keep the existing markdown formatter. -->
-                                            <controls:FormattedMessageTextBlock
-                                                Message="{Binding Text}"
-                                                TextWrapping="Wrap"
-                                                IsVisible="{Binding IsNotFile}" />
 
-                                            <!-- A valid attachment manifest displays as a file card. -->
-                                            <Border IsVisible="{Binding IsFile}"
-                                                    Padding="10"
-                                                    CornerRadius="8"
-                                                    Background="#33202020">
-                                                <StackPanel Spacing="6">
-                                                    <Button Background="Transparent"
-                                                            BorderThickness="0"
-                                                            Padding="0"
-                                                            Width="320"
-                                                            Height="240"
-                                                            Cursor="Hand"
-                                                            Click="OpenAttachment_Click"
-                                                            IsEnabled="{Binding IsAvailable}"
-                                                            IsVisible="{Binding IsImagePreviewVisible}">
-                                                        <controls:AttachmentThumbnail
-                                                            FilePath="{Binding LocalFilePath}"
-                                                            Width="320"
-                                                            Height="240"
-                                                            Stretch="Uniform" />
-                                                    </Button>
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
 
-                                                    <TextBlock Text="{Binding AttachmentDisplayName}"
-                                                               FontWeight="Regular"
-                                                               TextWrapping="Wrap" />
+                                        <Border Padding="10,6"
+                                                Margin="0,2"
+                                                MaxWidth="460"
+                                                PointerEntered="MessageRow_PointerEntered"
+                                                PointerExited="MessageRow_PointerExited">
 
-                                                    <TextBlock Text="{Binding FileSizeText}"
-                                                               FontSize="11"
-                                                               Opacity="0.7" />
+                                            <Grid.Column>
+                                                <MultiBinding Converter="{StaticResource BubbleCopyColumnConverter}"
+                                                              ConverterParameter="Bubble">
+                                                    <Binding Path="IsMine" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment" />
+                                                </MultiBinding>
+                                            </Grid.Column>
 
-                                                    <ProgressBar Value="{Binding TransferPercent}"
-                                                                 Maximum="100"
-                                                                 IsVisible="{Binding IsDownloading}" />
+                                            <Border.Background>
+                                                <MultiBinding Converter="{StaticResource BubbleBrushConverter}">
+                                                    <Binding Path="IsMine" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.BackgroundColor" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Opacity" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BackgroundColor" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Opacity" />
+                                                </MultiBinding>
+                                            </Border.Background>
+                                            <Border.BorderBrush>
+                                                <MultiBinding Converter="{StaticResource BubbleBorderBrushConverter}">
+                                                    <Binding Path="IsMine" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.BorderColor" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BorderColor" />
+                                                </MultiBinding>
+                                            </Border.BorderBrush>
+                                            <Border.BorderThickness>
+                                                <MultiBinding
+                                                    Converter="{StaticResource BubbleBorderThicknessConverter}">
+                                                    <Binding Path="IsMine" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.BorderThickness" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BorderThickness" />
+                                                </MultiBinding>
+                                            </Border.BorderThickness>
+                                            <Border.CornerRadius>
+                                                <MultiBinding Converter="{StaticResource BubbleCornerRadiusConverter}">
+                                                    <Binding Path="IsMine" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.CornerRadius" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.CornerRadius" />
+                                                </MultiBinding>
+                                            </Border.CornerRadius>
+                                            <Border.BoxShadow>
+                                                <MultiBinding Converter="{StaticResource BubbleBoxShadowConverter}">
+                                                    <Binding Path="IsMine" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowEnabled" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowColor" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowBlur" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowSpread" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowOffsetX" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowOffsetY" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.ShadowOpacity" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowEnabled" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowColor" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowBlur" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowSpread" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOffsetX" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOffsetY" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOpacity" />
+                                                </MultiBinding>
+                                            </Border.BoxShadow>
+                                            <StackPanel Spacing="6">
+                                                <!-- Ordinary text messages keep the existing markdown formatter. -->
+                                                <controls:FormattedMessageTextBlock
+                                                    Message="{Binding Text}"
+                                                    TextWrapping="Wrap"
+                                                    IsVisible="{Binding IsNotFile}" />
 
-                                                    <TextBlock Text="{Binding TransferError}"
-                                                               Foreground="OrangeRed"
-                                                               TextWrapping="Wrap"
-                                                               IsVisible="{Binding HasTransferError}" />
+                                                <!-- A valid attachment manifest displays as a file card. -->
+                                                <Border IsVisible="{Binding IsFile}"
+                                                        Padding="10"
+                                                        CornerRadius="8"
+                                                        Background="#33202020">
+                                                    <StackPanel Spacing="6">
+                                                        <Button Background="Transparent"
+                                                                BorderThickness="0"
+                                                                Padding="0"
+                                                                Width="320"
+                                                                Height="240"
+                                                                Cursor="Hand"
+                                                                Click="OpenAttachment_Click"
+                                                                IsEnabled="{Binding IsAvailable}"
+                                                                IsVisible="{Binding IsImagePreviewVisible}">
+                                                            <controls:AttachmentThumbnail
+                                                                FilePath="{Binding LocalFilePath}"
+                                                                Width="320"
+                                                                Height="240"
+                                                                Stretch="Uniform" />
+                                                        </Button>
 
-                                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <Button Content="{Binding DownloadButtonText}"
-                                                                IsVisible="{Binding ShowDownloadButton}"
+                                                        <Button Background="Transparent"
+                                                                BorderThickness="0"
+                                                                Padding="0"
+                                                                HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Stretch"
+                                                                Cursor="Hand"
+                                                                Click="OpenAttachment_Click"
+                                                                IsEnabled="{Binding IsAvailable}">
+                                                            <StackPanel Spacing="6">
+                                                                <TextBlock Text="{Binding AttachmentDisplayName}"
+                                                                           FontWeight="Regular"
+                                                                           TextWrapping="Wrap" />
+
+                                                                <TextBlock Text="{Binding FileSizeText}"
+                                                                           FontSize="11"
+                                                                           Opacity="0.7" />
+
+                                                                <ProgressBar Value="{Binding TransferPercent}"
+                                                                             Maximum="100"
+                                                                             IsVisible="{Binding IsDownloading}" />
+
+                                                                <TextBlock Text="{Binding TransferError}"
+                                                                           Foreground="OrangeRed"
+                                                                           TextWrapping="Wrap"
+                                                                           IsVisible="{Binding HasTransferError}" />
+                                                            </StackPanel>
+                                                        </Button>
+
+                                                        <Button Content="{Binding AttachmentActionText}"
+                                                                IsVisible="{Binding IsFile}"
                                                                 IsEnabled="{Binding IsDownloadEnabled}"
-                                                                Command="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).DownloadAttachmentCommand}"
-                                                                CommandParameter="{Binding}" />
-
-                                                        <Button Content="Open"
-                                                                IsVisible="{Binding IsAvailable}"
-                                                                Click="OpenAttachment_Click" />
-
-                                                        <Button Content="Save as…"
-                                                                IsVisible="{Binding IsAvailable}"
-                                                                Click="SaveAttachment_Click" />
+                                                                Click="AttachmentAction_Click" />
                                                     </StackPanel>
-                                                </StackPanel>
-                                            </Border>
+                                                </Border>
 
-                                            <!-- time and delivery status -->
-                                            <StackPanel Orientation="Horizontal"
-                                                        Spacing="8"
-                                                        HorizontalAlignment="Right">
-                                                <TextBlock Text="{Binding Time}" FontSize="10" Opacity="0.6" />
-                                                <TextBlock Text="{Binding Status}" FontSize="10" Opacity="0.6" />
+                                                <!-- time and delivery status -->
+                                                <StackPanel Orientation="Horizontal"
+                                                            Spacing="8"
+                                                            HorizontalAlignment="Right">
+                                                    <TextBlock Text="{Binding Time}" FontSize="10" Opacity="0.6" />
+                                                    <TextBlock Text="{Binding Status}" FontSize="10" Opacity="0.6" />
+                                                </StackPanel>
                                             </StackPanel>
-                                        </StackPanel>
-                                    </Border>
+                                        </Border>
+
+                                        <!-- Message Copy Button -->
+                                        <Button Classes="messageCopy"
+                                                Padding="6"
+                                                Margin="8,0"
+                                                Width="20"
+                                                Height="20"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                VerticalAlignment="Center"
+                                                ToolTip.Tip="Copy message"
+                                                IsVisible="{Binding IsCopyButtonVisible}"
+                                                Click="CopyMessage_Click"
+                                                PointerEntered="MessageRow_PointerEntered"
+                                                PointerExited="MessageRow_PointerExited">
+                                            <Grid.Column>
+                                                <MultiBinding Converter="{StaticResource BubbleCopyColumnConverter}"
+                                                              ConverterParameter="Copy">
+                                                    <Binding Path="IsMine" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
+                                                    <Binding
+                                                        Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment" />
+                                                </MultiBinding>
+                                            </Grid.Column>
+
+                                            <Image Source="{svg:SvgImage /Assets/copy.svg}"
+                                                   Width="16"
+                                                   Height="16" />
+                                        </Button>
+                                    </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        
+
                         <!-- Jump Button -->
                         <Button Grid.Row="0"
                                 Width="40"

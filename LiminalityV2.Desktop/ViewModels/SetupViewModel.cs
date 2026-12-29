@@ -6,10 +6,12 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiminalityV2.App;
 using LiminalityV2.Crypto;
+using System.IO;
+using LiminalityV2.Crypto;
 
 namespace LiminalityV2.Desktop.ViewModels;
 
-public enum SetupMode { Welcome, Choose, Create, Restore, Done }
+public enum SetupMode { Welcome, Storage, Choose, Create, Restore, Done }
 
 public sealed class WordItem
 {
@@ -29,35 +31,48 @@ public sealed class WordItem
 
 public partial class SetupViewModel : ViewModelBase
 {
-    private readonly IdentitySetup _setup;
-    private readonly TaskCompletionSource<Identity> _completed = new();
+    private IdentitySetup _setup;
+    private StorageLocations _locations;
+    private readonly IKeyProtector _protector;
+    private readonly TaskCompletionSource<Identity> _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private Identity? _identity;
     private Identity? _candidate;
 
-    public SetupViewModel(IdentitySetup setup)
+    [ObservableProperty] private string _dataDirectoryDraft = "";
+    [ObservableProperty] private string _filesDirectoryDraft = "";
+    [ObservableProperty] private string _message = "";
+
+    public bool IsDataDirectoryReadOnly => _locations.DataPathFromCommandLine;
+    public bool IsFilesDirectoryReadOnly => _locations.FilesPathFromCommandLine;
+
+    public SetupViewModel(IdentitySetup setup, StorageLocations locations, IKeyProtector protector)
     {
         _setup = setup;
+        _locations = locations;
+        _protector = protector;
 
-        var existing = setup.ExistingFingerprint;
-        HasExisting = existing is not null;
-        ExistingNotice = existing is null ? "" : $"You already have an identity ({existing}). Continuing retires it. " + "The old identity file is kept, not deleted.";
+        var defaultParent = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        DataDirectoryDraft = locations.DataPathFromCommandLine ? locations.DataDir : defaultParent;
+        FilesDirectoryDraft = locations.FilesPathFromCommandLine ? locations.FilesDir : defaultParent;
+        UpdateExistingNotice();
     }
 
     public Task<Identity> Completed => _completed.Task;
-    public bool HasExisting { get; }
-    public string ExistingNotice { get; }
+    [ObservableProperty] private bool _hasExisting;
+    [ObservableProperty] private string _existingNotice = "";
     public ObservableCollection<WordItem> Words { get; } = new();
 
     [ObservableProperty] private SetupMode _mode = SetupMode.Welcome;
     [ObservableProperty] private string _confirmPrompt = "";
     [ObservableProperty] private string _confirmInput = "";
     [ObservableProperty] private string _restoreText = "";
-    [ObservableProperty] private string _message = "";
     [ObservableProperty] private string _fingerprint = "";
     [ObservableProperty] private bool _hasCandidate;
     [ObservableProperty] private bool _isBusy;
 
     public bool IsWelcome => Mode == SetupMode.Welcome;
+    public bool IsStorage => Mode == SetupMode.Storage;
     public bool IsChoose => Mode == SetupMode.Choose;
     public bool IsCreate => Mode == SetupMode.Create;
     public bool IsRestore => Mode == SetupMode.Restore;
@@ -66,6 +81,7 @@ public partial class SetupViewModel : ViewModelBase
     partial void OnModeChanged(SetupMode value)
     {
         OnPropertyChanged(nameof(IsWelcome));
+        OnPropertyChanged(nameof(IsStorage));
         OnPropertyChanged(nameof(IsChoose));
         OnPropertyChanged(nameof(IsCreate));
         OnPropertyChanged(nameof(IsRestore));
@@ -94,12 +110,12 @@ public partial class SetupViewModel : ViewModelBase
         Message = "";
         Mode = SetupMode.Restore;
     }
-
+    
     [RelayCommand]
     private void Next()
     {
-        if (Mode == SetupMode.Welcome) 
-            Mode = SetupMode.Choose;
+        if (Mode == SetupMode.Welcome)
+            Mode = SetupMode.Storage;
     }
     
     [RelayCommand]
@@ -112,6 +128,7 @@ public partial class SetupViewModel : ViewModelBase
         {
             SetupMode.Choose => SetupMode.Welcome,
             SetupMode.Create or SetupMode.Restore => SetupMode.Choose,
+            SetupMode.Storage => SetupMode.Welcome,
             _ => Mode
         };
     }
@@ -200,6 +217,62 @@ public partial class SetupViewModel : ViewModelBase
     private void Finish()
     {
         if (_identity is not null) _completed.TrySetResult(_identity);
+    }
+    
+    [RelayCommand]
+    private void ContinueStorage()
+    {
+        try
+        {
+            var next = _locations;
+
+            if (!_locations.DataPathFromCommandLine)
+            {
+                var dataDir = Path.Combine(DataDirectoryDraft, "LiminalityV2.AppData");
+
+                next = next.WithDataDir(dataDir);
+            }
+
+            if (!_locations.FilesPathFromCommandLine)
+            {
+                var filesDir = Path.Combine(FilesDirectoryDraft, "LiminalityV2.Files");
+
+                next = next.WithFilesDir(filesDir);
+            }
+
+            EnsureWritable(next.DataDir);
+            EnsureWritable(next.FilesDir);
+
+            next.SaveBootstrap();
+
+            _locations = next;
+            _setup = new IdentitySetup(new IdentityStore(Path.Combine(next.DataDir, "identity.key"), _protector));
+
+            UpdateExistingNotice();
+            Message = "";
+            Mode = SetupMode.Choose;
+        }
+        catch (Exception ex)
+        {
+            Message = $"Couldn't use those folders: {ex.Message}";
+        }
+    }
+
+    private void UpdateExistingNotice()
+    {
+        var existing = _setup.ExistingFingerprint;
+        HasExisting = existing is not null;
+        ExistingNotice = existing is null ? ""
+            : $"This folder already has an identity ({existing}). Continuing retires it, but keeps its old key file.";
+    }
+
+    private static void EnsureWritable(string path)
+    {
+        Directory.CreateDirectory(path);
+        var probe = Path.Combine(path, ".liminality-write-test-" + Guid.NewGuid().ToString("N"));
+
+        File.WriteAllText(probe, "test");
+        File.Delete(probe);
     }
 
     private void RefreshWords()

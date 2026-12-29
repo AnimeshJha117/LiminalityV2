@@ -47,6 +47,7 @@ public sealed class ChatItem : ObservableObject
     public bool IsDownloading => _transferStatus?.State == FileTransferState.Downloading;
     public bool IsDownloadEnabled => !IsDownloading;
     public string DownloadButtonText => _transferStatus?.State == FileTransferState.Failed ? "Retry" : "Download";
+    public string AttachmentActionText => IsAvailable ? "Save as" : _transferStatus?.State == FileTransferState.Failed ? "Retry" : "Download";
 
     public double TransferPercent =>
         _transferStatus is { TotalBytes: > 0 } transfer ? Math.Clamp(transfer.BytesDone * 100.0 / transfer.TotalBytes, 0, 100) : 0;
@@ -57,6 +58,14 @@ public sealed class ChatItem : ObservableObject
     public bool HasTransferError => _transferStatus?.State == FileTransferState.Failed;
     public HorizontalAlignment Alignment => IsMine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
 
+    private bool _isCopyButtonVisible;
+
+    public bool IsCopyButtonVisible
+    {
+        get => _isCopyButtonVisible;
+        set => SetProperty(ref _isCopyButtonVisible, value);
+    }
+    
     public string Status
     {
         get => _status;
@@ -76,6 +85,7 @@ public sealed class ChatItem : ObservableObject
         OnPropertyChanged(nameof(DownloadButtonText));
         OnPropertyChanged(nameof(TransferError));
         OnPropertyChanged(nameof(HasTransferError));
+        OnPropertyChanged(nameof(AttachmentActionText));
     }
 
     private static string FormatSize(long bytes)
