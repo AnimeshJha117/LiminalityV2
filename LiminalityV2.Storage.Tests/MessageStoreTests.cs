@@ -179,6 +179,22 @@ public sealed class MessageStoreTests : IDisposable
         Assert.DoesNotContain(found, m => m.RecipientId == other.UserId);
     }
     
+    [Fact]
+    public void Message_pages_are_chronological_and_older_pages_do_not_repeat_messages()
+    {
+        for (var sequence = 1; sequence <= 5; sequence++)
+        {
+            var message = MessageSigner.Create(_alice, _bob.UserId, sequence, $"message {sequence}");
+
+            Assert.True(_store.Add(message, DeliveryStatus.Delivered));
+        }
+
+        var newest = _store.GetMessagesPage(_alice.UserId, _bob.UserId, before: null, limit: 2);
+        Assert.Equal(new long[] { 4, 5 }, newest.Select(m => m.Sequence));
+        var older = _store.GetMessagesPage(_alice.UserId, _bob.UserId, before: newest[0], limit: 2);
+        Assert.Equal(new long[] { 2, 3 }, older.Select(m => m.Sequence));
+    }
+    
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

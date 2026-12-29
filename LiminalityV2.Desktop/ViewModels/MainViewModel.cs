@@ -9,6 +9,7 @@ using LiminalityV2.App;
 using LiminalityV2.Core;
 using LiminalityV2.Desktop.Models;
 using LiminalityV2.Desktop.Services;
+using System.Threading.Tasks;
 
 namespace LiminalityV2.Desktop.ViewModels;
 
@@ -108,6 +109,11 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _sendError = "";
 
     public ObservableCollection<ChatItem> Messages { get; } = new();
+    private const int MessagesPerPage = 100;
+    private bool _hasOlderMessages;
+    public bool HasOlderMessages => _hasOlderMessages;
+    
+    [ObservableProperty] private bool _showJumpToLatest;
 
     public MainViewModel()
     {
@@ -143,6 +149,8 @@ public partial class MainViewModel : ViewModelBase
         _statusTimer.Start();
 
         RefreshStatuses();
+        
+        chat.FileTransferChanged += OnFileTransferChanged;
     }
 
     partial void OnContactSearchTextChanged(string value) => ApplyContactFilter();
@@ -337,17 +345,22 @@ public partial class MainViewModel : ViewModelBase
     {
         Dispatcher.UIThread.Post(() =>
         {
-            if (!NotificationPolicy.ShouldNotify(_isWindowActive, SelectedContact?.UserId, message.SenderId)) return;
-
+            if (!NotificationPolicy.ShouldNotify(
+                    _isWindowActive, SelectedContact?.UserId, message.SenderId) && !ShowJumpToLatest)
+                return;
             var contact = Contacts.FirstOrDefault(c => c.UserId == message.SenderId);
             if (contact is null) return;
 
             ItemFor(contact).UnreadCount++;
             OnPropertyChanged(nameof(TotalUnread));
 
-            var preview = NotificationPreview.Of(message.Text);
+            var preview = FileAttachment.TryParse(message.Text, out var attachment)
+                ? $"File: {FileNames.Shorten(FileNames.Sanitize(attachment.Name), 50)}" : NotificationPreview.Of(message.Text);
+
             _notifier?.Notify(new NotificationInfo(
-                contact.UserId, contact.DisplayName, preview.Length > 0 ? preview : "New message"));
+                contact.UserId,
+                contact.DisplayName,
+                preview.Length > 0 ? preview : "New message"));
         });
     }
 
@@ -389,23 +402,72 @@ public partial class MainViewModel : ViewModelBase
         UpdateSyncState();
         if (recovered > 0 && SelectedContact?.UserId == contactId) LoadConversation();
     }
+    
+    public bool LoadOlderMessages()
+    {
+        if (_chat is null || SelectedContact is null || !_hasOlderMessages || Messages.Count == 0)
+            return false;
+
+        var page = _chat.GetMessagesPage(SelectedContact.UserId, Messages[0].Message, MessagesPerPage);
+
+        if (page.Count == 0)
+        {
+            SetHasOlderMessages(false);
+            return false;
+        }
+
+        var undelivered = _chat.GetUndeliveredIds(SelectedContact.UserId);
+
+        // Insert from newest to oldest so the resulting collection stays chronological.
+        for (var i = page.Count - 1; i >= 0; i--)
+            Messages.Insert(0, ToItem(page[i], undelivered));
+
+        SetHasOlderMessages(page.Count == MessagesPerPage);
+        return true;
+    }
+
+    private void SetHasOlderMessages(bool value)
+    {
+        if (_hasOlderMessages == value)
+            return;
+
+        _hasOlderMessages = value;
+        OnPropertyChanged(nameof(HasOlderMessages));
+    }
 
     private void LoadConversation()
     {
         Messages.Clear();
         SendError = "";
-        if (_chat is null || SelectedContact is null) return;
+        SetHasOlderMessages(false);
 
+        if (_chat is null || SelectedContact is null)
+            return;
+
+        var page = _chat.GetMessagesPage(SelectedContact.UserId, before: null, MessagesPerPage);
         var undelivered = _chat.GetUndeliveredIds(SelectedContact.UserId);
-        foreach (var message in _chat.GetConversation(SelectedContact.UserId))
+
+        foreach (var message in page)
             Messages.Add(ToItem(message, undelivered));
+
+        SetHasOlderMessages(page.Count == MessagesPerPage);
     }
 
     private ChatItem ToItem(Message message, HashSet<Guid> undelivered)
     {
         var mine = message.SenderId == _chat!.UserId;
         var status = !mine ? "" : undelivered.Contains(message.Id) ? "sending…" : "delivered";
-        return new ChatItem(message.Id, message.Text, message.SentAt.ToLocalTime().ToString("dd MMM HH:mm"), mine, status);
+        var item = new ChatItem(message, message.SentAt.ToLocalTime().ToString("dd MMM HH:mm"), mine, status);
+
+        if (item.Attachment is { } file)
+        {
+            item.SetFileState(
+                _chat.IsFileAvailable(file.Sha256),
+                _chat.GetStoredFilePath(file.Sha256),
+                _chat.GetFileTransfer(file.Sha256));
+        }
+
+        return item;
     }
 
     [RelayCommand]
@@ -456,5 +518,64 @@ public partial class MainViewModel : ViewModelBase
         var undelivered = _chat.GetUndeliveredIds(SelectedContact.UserId);
         foreach (var item in Messages.Where(i => i.IsMine))
             item.Status = undelivered.Contains(item.Id) ? "sending…" : "delivered";
+    }
+    
+    public async Task SendAttachmentAsync(string path)
+    {
+        if (_chat is null || SelectedContact is null)
+            return;
+
+        var contactId = SelectedContact.UserId;
+
+        try
+        {
+            var message = await _chat.SendFileAsync(contactId, path);
+
+            // The user may have changed contacts while the file was importing.
+            if (SelectedContact?.UserId == contactId)
+                Messages.Add(ToItem(message, new HashSet<Guid> { message.Id }));
+
+            SendError = "";
+        }
+        catch (Exception ex)
+        {
+            SendError = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DownloadAttachment(ChatItem item)
+    {
+        if (_chat is null || item.Attachment is null)
+            return;
+
+        try
+        { await _chat.DownloadFileAsync(item.Message); }
+        catch (Exception ex)
+        { SendError = ex.Message; }
+    }
+
+    public Task ExportAttachmentAsync(ChatItem item, string destinationPath)
+    {
+        if (_chat is null || item.Attachment is null)
+            throw new InvalidOperationException("This message has no file attachment.");
+
+        return _chat.ExportFileAsync(item.Attachment.Sha256, destinationPath);
+    }
+
+    private void OnFileTransferChanged(FileTransferStatus status)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            foreach (var item in Messages)
+            {
+                if (item.Attachment?.Sha256 != status.Sha256)
+                    continue;
+
+                var available = _chat?.IsFileAvailable(status.Sha256) ?? false;
+                var path = _chat?.GetStoredFilePath(status.Sha256);
+                item.SetFileState(available, path, status);
+            }
+        });
     }
 }

@@ -87,6 +87,57 @@ public sealed class MessageStore : IOutboxStore, ISyncStore, ISharedFileCatalog
 
         return messages;
     }
+    
+    public List<Message> GetMessagesPage(string userA, string userB, Message? before, int limit = 100) 
+    {
+        if (limit is < 1 or > 500)
+            throw new ArgumentOutOfRangeException(nameof(limit));
+
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT Id, SenderId, RecipientId, Sequence, SentAt, Text, Signature
+            FROM Messages
+            WHERE ((SenderId = $a AND RecipientId = $b)
+                OR (SenderId = $b AND RecipientId = $a))
+              AND (
+                  $beforeSentAt IS NULL
+                  OR SentAt < $beforeSentAt
+                  OR (SentAt = $beforeSentAt AND SenderId < $beforeSender)
+                  OR (SentAt = $beforeSentAt AND SenderId = $beforeSender
+                      AND Sequence < $beforeSequence)
+              )
+            ORDER BY SentAt DESC, SenderId DESC, Sequence DESC
+            LIMIT $limit;
+            """;
+
+        command.Parameters.AddWithValue("$a", userA);
+        command.Parameters.AddWithValue("$b", userB);
+        command.Parameters.AddWithValue("$beforeSentAt", before is null ? DBNull.Value : before.SentAt.ToUnixTimeMilliseconds());
+        command.Parameters.AddWithValue("$beforeSender", (object?)before?.SenderId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$beforeSequence", (object?)before?.Sequence ?? DBNull.Value);
+        command.Parameters.AddWithValue("$limit", limit);
+
+        var messages = new List<Message>();
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+        {
+            messages.Add(new Message(
+                Guid.Parse(reader.GetString(0)),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetInt64(3),
+                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(4)),
+                reader.GetString(5),
+                (byte[])reader.GetValue(6)));
+        }
+
+        // Query newest-first for the limit, then present that page chronologically.
+        messages.Reverse();
+        return messages;
+    }
 
     // Messages we sent that the peer has not acknowledged yet.
     public List<Message> GetUnacknowledged(string senderId, string recipientId)

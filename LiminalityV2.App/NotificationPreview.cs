@@ -12,6 +12,7 @@ public static class NotificationPreview
     public static string Of(string text, int maxLength = DefaultMaxLength)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxLength, 1);
+        text = HideSpoilers(text);
 
         var sb = new StringBuilder();
         var pendingSpace = false;
@@ -32,5 +33,54 @@ public static class NotificationPreview
         var cut = maxLength;
         if (char.IsHighSurrogate(sb[cut - 1])) cut--; // never split an emoji in half
         return sb.ToString(0, cut).TrimEnd() + "...";
+    }
+    
+    private static string HideSpoilers(string text)
+    {
+        var result = new StringBuilder(text.Length);
+
+        for (var i = 0; i < text.Length;)
+        {
+            // Match the formatter's backslash escape for a literal pipe.
+            if (text[i] == '\\' && i + 1 < text.Length && text[i + 1] == '|')
+            {
+                result.Append('|');
+                i += 2;
+                continue;
+            }
+
+            if (i + 1 < text.Length && text[i] == '|' && text[i + 1] == '|')
+            {
+                var closeAt = FindSpoilerEnd(text, i + 2);
+                if (closeAt >= 0)
+                {
+                    result.Append("[spoiler]");
+                    i = closeAt + 2;
+                    continue;
+                }
+            }
+
+            result.Append(text[i]);
+            i++;
+        }
+
+        return result.ToString();
+    }
+
+    private static int FindSpoilerEnd(string text, int start)
+    {
+        for (var i = start; i < text.Length - 1; i++)
+        {
+            if (text[i] == '\\' && i + 1 < text.Length && text[i + 1] == '|')
+            {
+                i++;
+                continue;
+            }
+
+            if (text[i] == '|' && text[i + 1] == '|')
+                return i;
+        }
+
+        return -1;
     }
 }

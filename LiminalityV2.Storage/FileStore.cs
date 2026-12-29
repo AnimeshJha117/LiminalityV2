@@ -28,6 +28,12 @@ public sealed class FileStore : IFileTransferStore
 
     public bool Contains(string sha256) => File.Exists(PathFor(sha256));
 
+    public string? GetStoredPath(string sha256)
+    {
+        var path = PathFor(sha256);
+        return File.Exists(path) ? path : null;
+    }
+    
     public long? GetSize(string sha256)
     {
         var info = new FileInfo(PathFor(sha256));

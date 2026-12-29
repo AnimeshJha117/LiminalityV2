@@ -187,6 +187,27 @@
                 <TabItem Header="Settings">
                     <ScrollViewer>
                         <StackPanel Margin="12,16" Spacing="14">
+
+                            <TextBlock Text="Notifications" FontSize="16" FontWeight="Regular" />
+
+                            <Grid ColumnDefinitions="130,*,44" ColumnSpacing="10">
+                                <TextBlock Grid.Column="0"
+                                           Text="Sound volume"
+                                           VerticalAlignment="Center" />
+
+                                <Slider Grid.Column="1"
+                                        Minimum="0"
+                                        Maximum="100"
+                                        TickFrequency="5"
+                                        Value="{Binding Main.UiState.NotificationVolumePercent}" />
+
+                                <TextBlock Grid.Column="2"
+                                           Text="{Binding Main.UiState.NotificationVolumePercent, StringFormat='{}{0}%'}"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Right"
+                                           FontSize="12" />
+                            </Grid>
+
                             <TextBlock Text="Theme Presets" FontSize="16" FontWeight="SemiBold" />
                             <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
                                        Text="Themes are stored separately from your profile." />

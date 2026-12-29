@@ -22,6 +22,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="NAudio" Version="3.4.0" />
     <PackageReference Include="Svg.Controls.Skia.Avalonia" Version="12.2.0" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="4.1.4" />
   </ItemGroup>
 
   <ItemGroup>

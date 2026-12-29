@@ -122,7 +122,8 @@ public sealed class ChatService : IAsyncDisposable
     
     public List<Contact> GetContacts() => _contacts.GetAll();
     public bool RenameContact(string contactId, string displayName) => _contacts.UpdateName(contactId, displayName);
-
+    public List<Message> GetMessagesPage(string contactId, Message? before, int limit = 100) =>
+        _messages.GetMessagesPage(_identity.UserId, contactId.ToLowerInvariant(), before, limit);
     public List<Message> GetConversation(string contactId) => _messages.GetConversation(_identity.UserId, contactId.ToLowerInvariant());
 
     // Saves the message first, then tries to deliver in the background.
@@ -152,12 +153,11 @@ public sealed class ChatService : IAsyncDisposable
         return message;
     }
 
-    public HashSet<Guid> GetUndeliveredIds(string contactId) => _messages.GetUnacknowledged(_identity.UserId, contactId.ToLowerInvariant()).Select(m => m.Id).ToHashSet();
-        public bool IsFileAvailable(string sha256) => _files?.Contains(sha256) ?? false;
-
+    public HashSet<Guid> GetUndeliveredIds(string contactId) => _messages.GetUnacknowledged(_identity.UserId, contactId.ToLowerInvariant()).Select(m => m.Id).ToHashSet(); 
+    public bool IsFileAvailable(string sha256) => _files?.Contains(sha256) ?? false;
+    public string? GetStoredFilePath(string sha256) => _files?.GetStoredPath(sha256);
     // The latest state of a download that was started in this session, if any.
-    public FileTransferStatus? GetFileTransfer(string sha256) =>
-        _transfers.TryGetValue(sha256, out var status) ? status : null;
+    public FileTransferStatus? GetFileTransfer(string sha256) => _transfers.TryGetValue(sha256, out var status) ? status : null;
 
     // Copies a file out of the store to a place the user chose ("Save as", "Open").
     public async Task ExportFileAsync(string sha256, string destinationPath, CancellationToken ct = default)

@@ -1,33 +1,92 @@
 ﻿using System;
 using Avalonia.Layout;
 using CommunityToolkit.Mvvm.ComponentModel;
+using LiminalityV2.App;
+using LiminalityV2.Core;
 
 namespace LiminalityV2.Desktop.ViewModels;
 
-// One row in the conversation. Status is observable so "sending…" can become
-// "delivered" on screen without rebuilding the list.
 public sealed class ChatItem : ObservableObject
 {
     private string _status;
+    private bool _isAvailable;
+    private string? _localFilePath;
+    private FileTransferStatus? _transferStatus;
 
-    public ChatItem(Guid id, string text, string time, bool isMine, string status)
+    public ChatItem(Message message, string time, bool isMine, string status)
     {
-        Id = id;
-        Text = text;
+        Message = message;
+        Id = message.Id;
+        Text = message.Text;
         Time = time;
         IsMine = isMine;
         _status = status;
+
+        if (FileAttachment.TryParse(message.Text, out var attachment))
+            Attachment = attachment;
     }
 
+    public Message Message { get; }
     public Guid Id { get; }
     public string Text { get; }
     public string Time { get; }
     public bool IsMine { get; }
+
+    public FileAttachment? Attachment { get; }
+    public bool IsFile => Attachment is not null;
+    public bool IsNotFile => Attachment is null;
+    public string AttachmentDisplayName => Attachment is null ? "" : FileNames.Sanitize(Attachment.Name);
+    public bool IsDangerousAttachment => Attachment is not null && FileNames.IsDangerous(Attachment.Name);
+
+    public bool IsAvailable => _isAvailable;
+    public string? LocalFilePath => _localFilePath;
+    public bool IsImagePreviewVisible => Attachment?.Kind == FileKind.Image && IsAvailable && !string.IsNullOrEmpty(LocalFilePath);
+    public string FileSizeText => Attachment is null ? "" : FormatSize(Attachment.Size);
+
+    public bool ShowDownloadButton => IsFile && !IsAvailable;
+    public bool IsDownloading => _transferStatus?.State == FileTransferState.Downloading;
+    public bool IsDownloadEnabled => !IsDownloading;
+    public string DownloadButtonText => _transferStatus?.State == FileTransferState.Failed ? "Retry" : "Download";
+
+    public double TransferPercent =>
+        _transferStatus is { TotalBytes: > 0 } transfer ? Math.Clamp(transfer.BytesDone * 100.0 / transfer.TotalBytes, 0, 100) : 0;
+
+    public string TransferError =>
+        _transferStatus?.State == FileTransferState.Failed ? _transferStatus.Error ?? "Transfer failed." : "";
+
+    public bool HasTransferError => _transferStatus?.State == FileTransferState.Failed;
     public HorizontalAlignment Alignment => IsMine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
 
     public string Status
     {
         get => _status;
         set => SetProperty(ref _status, value);
+    }
+
+    public void SetFileState(bool isAvailable, string? localFilePath, FileTransferStatus? transferStatus)
+    {
+        SetProperty(ref _isAvailable, isAvailable, nameof(IsAvailable));
+        SetProperty(ref _localFilePath, localFilePath, nameof(LocalFilePath));
+        SetProperty(ref _transferStatus, transferStatus, nameof(TransferPercent));
+
+        OnPropertyChanged(nameof(IsImagePreviewVisible));
+        OnPropertyChanged(nameof(ShowDownloadButton));
+        OnPropertyChanged(nameof(IsDownloading));
+        OnPropertyChanged(nameof(IsDownloadEnabled));
+        OnPropertyChanged(nameof(DownloadButtonText));
+        OnPropertyChanged(nameof(TransferError));
+        OnPropertyChanged(nameof(HasTransferError));
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        if (bytes < 1024)
+            return $"{bytes} B";
+
+        var kb = bytes / 1024.0;
+        if (kb < 1024)
+            return $"{kb:0.#} KB";
+
+        return $"{kb / 1024.0:0.#} MB";
     }
 }

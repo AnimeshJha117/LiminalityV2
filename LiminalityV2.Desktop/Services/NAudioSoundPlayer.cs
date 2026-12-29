@@ -13,6 +13,22 @@ public sealed class NAudioSoundPlayer : ISoundPlayer, IDisposable
     private byte[]? _defaultSound;
     private WaveOutEvent? _output;
     private WaveFileReader? _reader;
+    private float _volume = 0.8f;
+
+    public float Volume
+    {
+        get
+        { lock (_gate) return _volume; }
+        set
+        {
+            lock (_gate)
+            {
+                _volume = Math.Clamp(value, 0f, 1f);
+                if (_output is not null)
+                    _output.Volume = _volume;
+            }
+        }
+    }
 
     public void PlayNotification()
     {
@@ -24,7 +40,7 @@ public sealed class NAudioSoundPlayer : ISoundPlayer, IDisposable
 
                 StopCurrent(); // a new sound replaces one that is still playing
                 _reader = new WaveFileReader(new MemoryStream(_defaultSound));
-                _output = new WaveOutEvent { Volume = 0.8f };
+                _output = new WaveOutEvent { Volume = _volume };
                 _output.Init(_reader);
                 _output.Play();
             }

@@ -5,6 +5,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:core="using:LiminalityV2.Core"
+        xmlns:controls="using:LiminalityV2.Desktop.Controls"
         xmlns:svg="clr-namespace:Avalonia.Svg.Skia;assembly=Svg.Controls.Skia.Avalonia"
         mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="680"
         MinWidth="720" MinHeight="460"
@@ -141,7 +142,8 @@
                                 Height="34"
                                 Click="Minimize_Click"
                                 ToolTip.Tip="Minimize">
-                            <Image Source="{svg:SvgImage /Assets/minimize.svg}" Width="18" Height="18" VerticalAlignment="Bottom"/>
+                            <Image Source="{svg:SvgImage /Assets/minimize.svg}" Width="18" Height="18"
+                                   VerticalAlignment="Bottom" />
                         </Button>
 
                         <Button Classes="iconBtn"
@@ -370,9 +372,12 @@
                         </Button>
                     </Grid>
                 </Border>
-                
+
                 <!-- CENTER CHAT PANEL -->
-                <Panel Grid.Row="2" Grid.Column="1">
+                <Panel Grid.Row="2" Grid.Column="1"
+                       DragDrop.AllowDrop="True"
+                       DragDrop.DragOver="ChatArea_DragOver"
+                       DragDrop.Drop="ChatArea_Drop">
                     <Grid RowDefinitions="*,Auto,Auto">
 
                         <!-- Message area -->
@@ -475,9 +480,73 @@
                                                     Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOpacity" />
                                             </MultiBinding>
                                         </Border.BoxShadow>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
-                                            <StackPanel Orientation="Horizontal" Spacing="8"
+                                        <StackPanel Spacing="6">
+                                            <!-- Ordinary text messages keep the existing markdown formatter. -->
+                                            <controls:FormattedMessageTextBlock
+                                                Message="{Binding Text}"
+                                                TextWrapping="Wrap"
+                                                IsVisible="{Binding IsNotFile}" />
+
+                                            <!-- A valid attachment manifest displays as a file card. -->
+                                            <Border IsVisible="{Binding IsFile}"
+                                                    Padding="10"
+                                                    CornerRadius="8"
+                                                    Background="#33202020">
+                                                <StackPanel Spacing="6">
+                                                    <Button Background="Transparent"
+                                                            BorderThickness="0"
+                                                            Padding="0"
+                                                            Width="320"
+                                                            Height="240"
+                                                            Cursor="Hand"
+                                                            Click="OpenAttachment_Click"
+                                                            IsEnabled="{Binding IsAvailable}"
+                                                            IsVisible="{Binding IsImagePreviewVisible}">
+                                                        <controls:AttachmentThumbnail
+                                                            FilePath="{Binding LocalFilePath}"
+                                                            Width="320"
+                                                            Height="240"
+                                                            Stretch="Uniform" />
+                                                    </Button>
+
+                                                    <TextBlock Text="{Binding AttachmentDisplayName}"
+                                                               FontWeight="Regular"
+                                                               TextWrapping="Wrap" />
+
+                                                    <TextBlock Text="{Binding FileSizeText}"
+                                                               FontSize="11"
+                                                               Opacity="0.7" />
+
+                                                    <ProgressBar Value="{Binding TransferPercent}"
+                                                                 Maximum="100"
+                                                                 IsVisible="{Binding IsDownloading}" />
+
+                                                    <TextBlock Text="{Binding TransferError}"
+                                                               Foreground="OrangeRed"
+                                                               TextWrapping="Wrap"
+                                                               IsVisible="{Binding HasTransferError}" />
+
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <Button Content="{Binding DownloadButtonText}"
+                                                                IsVisible="{Binding ShowDownloadButton}"
+                                                                IsEnabled="{Binding IsDownloadEnabled}"
+                                                                Command="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).DownloadAttachmentCommand}"
+                                                                CommandParameter="{Binding}" />
+
+                                                        <Button Content="Open"
+                                                                IsVisible="{Binding IsAvailable}"
+                                                                Click="OpenAttachment_Click" />
+
+                                                        <Button Content="Save as…"
+                                                                IsVisible="{Binding IsAvailable}"
+                                                                Click="SaveAttachment_Click" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- time and delivery status -->
+                                            <StackPanel Orientation="Horizontal"
+                                                        Spacing="8"
                                                         HorizontalAlignment="Right">
                                                 <TextBlock Text="{Binding Time}" FontSize="10" Opacity="0.6" />
                                                 <TextBlock Text="{Binding Status}" FontSize="10" Opacity="0.6" />
@@ -487,6 +556,24 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
+                        
+                        <!-- Jump Button -->
+                        <Button Grid.Row="0"
+                                Width="40"
+                                Height="40"
+                                Padding="0"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,0,16"
+                                Background="#CC242424"
+                                BorderBrush="#55FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="20"
+                                IsVisible="{Binding ShowJumpToLatest}"
+                                Click="JumpToLatest_Click"
+                                ToolTip.Tip="Jump to present">
+                            <Image Source="{svg:SvgImage /Assets/arrow-down.svg}" Width="18" Height="18" />
+                        </Button>
 
                         <TextBlock Grid.Row="1" Text="{Binding SendError}"
                                    Foreground="OrangeRed"
@@ -500,23 +587,46 @@
 
                             <TextBox Text="{Binding DraftText}"
                                      Watermark="{Binding SelectedContact.DisplayName, StringFormat='Message {0}'}"
-                                     CornerRadius="10"
-                                     Padding="12,8,44,8"
-                                     VerticalContentAlignment="Center" />
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     MaxHeight="120"
+                                     CornerRadius="12"
+                                     Padding="44,8,44,8"
+                                     VerticalContentAlignment="Center">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />
+                                </TextBox.KeyBindings>
+                            </TextBox>
 
+                            <!-- Overlay the attach button inside the TextBox's left side -->
                             <Button Classes="iconBtn"
+                                    Width="36"
+                                    Height="36"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center"
+                                    Click="AttachFiles_Click"
+                                    ToolTip.Tip="Attach files"
+                                    Margin="4,0,0,0"
+                                    Background="Transparent">
+                                <Image Source="{svg:SvgImage /Assets/plus.svg}"
+                                       Width="18"
+                                       Height="18" />
+                            </Button>
+
+                            <!-- Keep the existing send button on the right -->
+                            <Button Classes="iconBtn"
+                                    Width="36"
+                                    Height="36"
                                     HorizontalAlignment="Right"
                                     VerticalAlignment="Center"
                                     Command="{Binding SendCommand}"
                                     ToolTip.Tip="Send"
-                                    Padding="8"
-                                    Margin="0,0,6,0"
+                                    Margin="0,0,4,0"
                                     Background="Transparent">
                                 <Image Source="{svg:SvgImage /Assets/send-horizontal.svg}"
                                        Width="18"
                                        Height="18" />
                             </Button>
-
                         </Grid>
                     </Grid>
 
@@ -643,11 +753,12 @@
 
                 <!-- ADD CONTACT -->
                 <Border Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="3"
-                        Background="#99000000"
+                        Background="#99000000" CornerRadius="12"
                         IsVisible="{Binding IsAddContactOpen}">
                     <Border Width="400"
                             Padding="22"
                             CornerRadius="12"
+                            Background="#CC20232B"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center">
                         <StackPanel Spacing="10">
@@ -680,7 +791,7 @@
                     </Border>
                 </Border>
             </Grid>
-            
+
             <Border Background="Transparent" HorizontalAlignment="Stretch"
                     VerticalAlignment="Top" Height="6" Cursor="SizeNorthSouth"
                     PointerPressed="ResizeTop_PointerPressed" />
@@ -705,7 +816,7 @@
             <Border Background="Transparent" HorizontalAlignment="Right"
                     VerticalAlignment="Bottom" Width="10" Height="10" Cursor="TopLeftCorner"
                     PointerPressed="ResizeBottomRight_PointerPressed" />
-            
+
         </Panel>
     </Border>
 </Window>

@@ -12,6 +12,7 @@ using LiminalityV2.App;
 using LiminalityV2.Crypto;
 using LiminalityV2.Desktop.Views;
 using LiminalityV2.Desktop.Services;
+using LiminalityV2.Desktop.Models;
 
 namespace LiminalityV2.Desktop;
 
@@ -77,6 +78,17 @@ public partial class App : Application
         });
 
         var viewModel = new MainViewModel(host.Chat, host.ListenInfo, themeService, uiStateService, toasts);
+        sound.Volume = viewModel.UiState.NotificationVolumePercent / 100f;
+
+        viewModel.UiState.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(UiState.NotificationVolumePercent))
+                return;
+
+            sound.Volume = viewModel.UiState.NotificationVolumePercent / 100f;
+            uiStateService.Save(viewModel.UiState);
+        };
+        
         main = new MainWindow { DataContext = viewModel };
 
         // The X button hides the window to the tray instead of quitting, so the app keeps
