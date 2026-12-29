@@ -37,6 +37,7 @@
         <conv:BubbleBorderThicknessConverter x:Key="BubbleBorderThicknessConverter" />
         <conv:BubbleCornerRadiusConverter x:Key="BubbleCornerRadiusConverter" />
         <conv:BubbleBoxShadowConverter x:Key="BubbleBoxShadowConverter" />
+        <conv:BubbleSenderNameConverter x:Key="BubbleSenderNameConverter" />
     </Window.Resources>
 
     <Window.Styles>
@@ -497,7 +498,36 @@
                                                         Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOpacity" />
                                                 </MultiBinding>
                                             </Border.BoxShadow>
+                                            
                                             <StackPanel Spacing="6">
+                                                <!-- Sender name -->
+                                                <TextBlock FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Opacity="0.75"
+                                                           MaxWidth="420"
+                                                           TextWrapping="NoWrap"
+                                                           TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding Converter="{StaticResource BubbleSenderNameConverter}">
+                                                            <Binding Path="IsMine" />
+                                                            <Binding
+                                                                Path="$parent[ListBox].((vm:MainViewModel)DataContext).UiState.DisplayName" />
+                                                            <Binding
+                                                                Path="$parent[ListBox].((vm:MainViewModel)DataContext).SelectedContact.DisplayName" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+
+                                                    <TextBlock.HorizontalAlignment>
+                                                        <MultiBinding Converter="{StaticResource BubbleAlignmentConverter}">
+                                                            <Binding Path="IsMine" />
+                                                            <Binding
+                                                                Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
+                                                            <Binding
+                                                                Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment" />
+                                                        </MultiBinding>
+                                                    </TextBlock.HorizontalAlignment>
+                                                </TextBlock>
+                                                
                                                 <!-- Ordinary text messages keep the existing markdown formatter. -->
                                                 <controls:FormattedMessageTextBlock
                                                     Message="{Binding Text}"

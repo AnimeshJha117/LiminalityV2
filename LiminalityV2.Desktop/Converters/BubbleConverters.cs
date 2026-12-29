@@ -21,6 +21,18 @@ public sealed class BubbleAlignmentConverter : IMultiValueConverter
     }
 }
 
+public sealed class BubbleSenderNameConverter : IMultiValueConverter
+{
+    public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values.Count < 3 || values[0] is not bool isMine)
+            return "";
+
+        var name = isMine ? values[1] as string : values[2] as string;
+        return string.IsNullOrWhiteSpace(name) ? (isMine ? "You" : "Contact") : name;
+    }
+}
+
 public sealed class BubbleCopyColumnConverter : IMultiValueConverter
 {
     public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
