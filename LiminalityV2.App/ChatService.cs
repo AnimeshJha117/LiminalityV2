@@ -120,6 +120,33 @@ public sealed class ChatService : IAsyncDisposable
         return added;
     }
     
+    public bool UpdateContactAddress(string contactId, string? host, int? port)
+    {
+        var normalizedHost = string.IsNullOrWhiteSpace(host) ? null : host.Trim();
+
+        if ((normalizedHost is null) != (port is null))
+            throw new ArgumentException("Enter both a host and port, or clear both.");
+
+        if (port is < 1 or > 65535)
+            throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 1 and 65535.");
+
+        return _contacts.UpdateAddress(contactId, normalizedHost, port);
+    }
+    
+    public bool UpdateContactDetails(string contactId, string displayName, string? host, int? port)
+    {
+        var normalizedHost = string.IsNullOrWhiteSpace(host) ? null : host.Trim();
+
+        if ((normalizedHost is null) != (port is null))
+            throw new ArgumentException("Enter both a host and port, or clear both.");
+
+        if (port is < 1 or > 65535)
+            throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 1 and 65535.");
+
+        return _contacts.UpdateDetails(
+            contactId, displayName, normalizedHost, port);
+    }
+    
     public List<Contact> GetContacts() => _contacts.GetAll();
     public bool RenameContact(string contactId, string displayName) => _contacts.UpdateName(contactId, displayName);
     public List<Message> GetMessagesPage(string contactId, Message? before, int limit = 100) =>

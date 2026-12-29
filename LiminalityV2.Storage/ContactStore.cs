@@ -96,6 +96,26 @@ public sealed class ContactStore : IContactDirectory
 
         return command.ExecuteNonQuery() == 1;
     }
+    
+    public bool UpdateDetails(string userId, string displayName, string? host, int? port)
+    {
+        var name = NormalizeName(displayName, nameof(displayName));
+
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+                              UPDATE Contacts
+                              SET DisplayName = $name, Host = $host, Port = $port
+                              WHERE UserId = $id;
+                              """;
+
+        command.Parameters.AddWithValue("$id", userId.ToLowerInvariant());
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$host", (object?)host ?? DBNull.Value);
+        command.Parameters.AddWithValue("$port", (object?)port ?? DBNull.Value);
+
+        return command.ExecuteNonQuery() == 1;
+    }
 
     private static string NormalizeName(string name, string parameterName)
     {

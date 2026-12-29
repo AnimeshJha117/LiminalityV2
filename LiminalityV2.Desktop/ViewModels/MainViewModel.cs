@@ -57,7 +57,17 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _relayStatus = "";
     [ObservableProperty] private bool _isRelayConnected;
     [ObservableProperty] private string _relayStatusShort = "Local only";
-
+    
+    [ObservableProperty] private string _addressHostDraft = "";
+    [ObservableProperty] private string _addressPortDraft = "";
+    [ObservableProperty] private string _addressError = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ContactDialogTitle))]
+    [NotifyPropertyChangedFor(nameof(ContactDialogActionText))]
+    private bool _isEditingAddress;
+    public string ContactDialogTitle => IsEditingAddress ? "Edit contact address" : "Add contact";
+    public string ContactDialogActionText => IsEditingAddress ? "Save" : "Add contact";
+    
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLeftPanelExpanded))]
     [NotifyPropertyChangedFor(nameof(LeftPanelWidth))]
@@ -186,6 +196,11 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void OpenAddContact()
     {
+        IsEditingAddress = false;
+        NewContactId = "";
+        NewContactName = "";
+        NewContactHost = "";
+        NewContactPort = "";
         AddContactError = "";
         IsAddContactOpen = true;
     }
@@ -193,6 +208,7 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void CloseAddContact()
     {
+        IsEditingAddress = false;
         AddContactError = "";
         IsAddContactOpen = false;
     }
@@ -245,10 +261,137 @@ public partial class MainViewModel : ViewModelBase
         IsRenaming = false;
         RenameError = "";
     }
+    
+    [RelayCommand]
+    private void StartAddressEdit()
+    {
+        if (SelectedContact is null)
+            return;
+
+        NewContactId = SelectedContact.UserId;
+        NewContactName = SelectedContact.DisplayName;
+        NewContactHost = SelectedContact.Host ?? "";
+        NewContactPort = SelectedContact.Port?.ToString() ?? "";
+        AddContactError = "";
+        IsEditingAddress = true;
+        IsAddContactOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelAddressEdit()
+    {
+        IsEditingAddress = false;
+        AddressError = "";
+    }
+
+    [RelayCommand]
+    private void SaveAddress()
+    {
+        if (_chat is null || SelectedContact is null)
+            return;
+
+        var host = AddressHostDraft.Trim();
+        var portText = AddressPortDraft.Trim();
+
+        if (string.IsNullOrWhiteSpace(host) != string.IsNullOrWhiteSpace(portText))
+        {
+            AddressError = "Enter both a host and port, or clear both.";
+            return;
+        }
+
+        int? port = null;
+        if (!string.IsNullOrWhiteSpace(host))
+        {
+            if (!int.TryParse(portText, out var parsed) || parsed is < 1 or > 65535)
+            {
+                AddressError = "Enter a port from 1 to 65535.";
+                return;
+            }
+
+            port = parsed;
+        }
+        else
+        {
+            host = "";
+        }
+
+        try
+        {
+            if (!_chat.UpdateContactAddress(SelectedContact.UserId, string.IsNullOrEmpty(host) ? null : host, port))
+            {
+                AddressError = "Couldn't update this contact's address.";
+                return;
+            }
+
+            ReloadContacts();
+            IsEditingAddress = false;
+            AddressError = "";
+        }
+        catch (Exception ex)
+        { AddressError = ex.Message; }
+    }
+    
+    private void SaveAddressFromContactDialog()
+    {
+        if (_chat is null || SelectedContact is null)
+            return;
+
+        var host = NewContactHost.Trim();
+        var portText = NewContactPort.Trim();
+        var name = NewContactName.Trim();
+        
+        if (name.Length is 0 or > 64)
+        {
+            AddContactError = "Enter a name (1–64 characters).";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(host) != string.IsNullOrWhiteSpace(portText))
+        {
+            AddContactError = "Enter both a host and port, or clear both.";
+            return;
+        }
+
+        int? port = null;
+        if (!string.IsNullOrWhiteSpace(host))
+        {
+            if (!int.TryParse(portText, out var parsed) || parsed is < 1 or > 65535)
+            {
+                AddContactError = "Enter a port from 1 to 65535.";
+                return;
+            }
+
+            port = parsed;
+        }
+        else
+        { host = ""; }
+
+        try
+        {
+            if (!_chat.UpdateContactDetails(SelectedContact.UserId, name, string.IsNullOrWhiteSpace(host) ? null : host, port))
+            {
+                AddContactError = "Couldn't update this contact.";
+                return;
+            }
+
+            ReloadContacts();
+            IsEditingAddress = false;
+            IsAddContactOpen = false;
+            AddContactError = "";
+        }
+        catch (Exception ex)
+        { AddContactError = ex.Message; }
+    }
 
     [RelayCommand]
     private void AddContact()
     {
+        if (IsEditingAddress)
+        {
+            SaveAddressFromContactDialog();
+            return;
+        }
+        
         if (_chat is null) return;
 
         var id = NewContactId.Trim().ToLowerInvariant();
@@ -392,6 +535,8 @@ public partial class MainViewModel : ViewModelBase
         if (value is not null && _isWindowActive) ClearUnread(value.UserId);
         IsRenaming = false;
         RenameError = "";
+        IsEditingAddress = false;
+        AddressError = "";
         LoadConversation();
     }
 

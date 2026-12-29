@@ -498,7 +498,7 @@
                                                         Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.ShadowOpacity" />
                                                 </MultiBinding>
                                             </Border.BoxShadow>
-                                            
+
                                             <StackPanel Spacing="6">
                                                 <!-- Sender name -->
                                                 <TextBlock FontSize="11"
@@ -508,7 +508,8 @@
                                                            TextWrapping="NoWrap"
                                                            TextTrimming="CharacterEllipsis">
                                                     <TextBlock.Text>
-                                                        <MultiBinding Converter="{StaticResource BubbleSenderNameConverter}">
+                                                        <MultiBinding
+                                                            Converter="{StaticResource BubbleSenderNameConverter}">
                                                             <Binding Path="IsMine" />
                                                             <Binding
                                                                 Path="$parent[ListBox].((vm:MainViewModel)DataContext).UiState.DisplayName" />
@@ -518,7 +519,8 @@
                                                     </TextBlock.Text>
 
                                                     <TextBlock.HorizontalAlignment>
-                                                        <MultiBinding Converter="{StaticResource BubbleAlignmentConverter}">
+                                                        <MultiBinding
+                                                            Converter="{StaticResource BubbleAlignmentConverter}">
                                                             <Binding Path="IsMine" />
                                                             <Binding
                                                                 Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
@@ -527,7 +529,7 @@
                                                         </MultiBinding>
                                                     </TextBlock.HorizontalAlignment>
                                                 </TextBlock>
-                                                
+
                                                 <!-- Ordinary text messages keep the existing markdown formatter. -->
                                                 <controls:FormattedMessageTextBlock
                                                     Message="{Binding Text}"
@@ -812,10 +814,30 @@
                                         </Border>
                                     </StackPanel>
 
+                                    <!-- Edit Address -->
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="DIRECT ADDRESS" FontSize="11" FontWeight="SemiBold"
-                                                   Opacity="0.65" />
-                                        <TextBlock Text="{Binding ContactAddressText}" FontSize="13"
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0"
+                                                       Text="DIRECT ADDRESS"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Opacity="0.65"
+                                                       VerticalAlignment="Center" />
+
+                                            <Button Grid.Column="1"
+                                                    Classes="iconBtn"
+                                                    Width="28"
+                                                    Height="28"
+                                                    Command="{Binding StartAddressEditCommand}"
+                                                    ToolTip.Tip="Edit address">
+                                                <Image Source="{svg:SvgImage /Assets/edit.svg}"
+                                                       Width="14"
+                                                       Height="14" />
+                                            </Button>
+                                        </Grid>
+
+                                        <TextBlock Text="{Binding ContactAddressText}"
+                                                   FontSize="13"
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
 
@@ -831,7 +853,7 @@
 
                 <!-- ADD CONTACT -->
                 <Border Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="3"
-                        Background="#99000000" CornerRadius="12"
+                        Background="#E620232B" CornerRadius="12"
                         IsVisible="{Binding IsAddContactOpen}">
                     <Border Width="400"
                             Padding="22"
@@ -841,7 +863,8 @@
                             VerticalAlignment="Center">
                         <StackPanel Spacing="10">
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Grid.Column="0" Text="Add contact" FontSize="18" FontWeight="SemiBold"
+                                <TextBlock Grid.Column="0" Text="{Binding ContactDialogTitle}" FontSize="18"
+                                           FontWeight="SemiBold"
                                            VerticalAlignment="Center" />
                                 <Button Grid.Column="1" Classes="iconBtn" Command="{Binding CloseAddContactCommand}"
                                         ToolTip.Tip="Close">
@@ -849,8 +872,17 @@
                                 </Button>
                             </Grid>
 
-                            <TextBox Text="{Binding NewContactId}" Watermark="ID (64 characters)" />
-                            <TextBox Text="{Binding NewContactName}" Watermark="Name" />
+                            <TextBox Text="{Binding NewContactId}"
+                                     Watermark="ID (64 characters)"
+                                     IsVisible="{Binding !IsEditingAddress}" />
+
+                            <TextBox Text="••••••••••••••••••••••••••••••••"
+                                     IsReadOnly="True"
+                                     IsVisible="{Binding IsEditingAddress}" />
+
+                            <TextBox Text="{Binding NewContactName}"
+                                     Watermark="Name" />
+
                             <Grid ColumnDefinitions="*,Auto,100" ColumnSpacing="8">
                                 <TextBox Grid.Column="0" Text="{Binding NewContactHost}"
                                          Watermark="Host, e.g. 127.0.0.1" />
@@ -862,7 +894,8 @@
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8"
                                         Margin="0,4,0,0">
                                 <Button Content="Cancel" Command="{Binding CloseAddContactCommand}" />
-                                <Button Content="Add contact" Command="{Binding AddContactCommand}" />
+                                <Button Content="{Binding ContactDialogActionText}"
+                                        Command="{Binding AddContactCommand}" />
                             </StackPanel>
 
                         </StackPanel>
