@@ -87,7 +87,6 @@ public partial class App : Application
                 return;
 
             sound.Volume = viewModel.UiState.NotificationVolumePercent / 100f;
-            uiStateService.Save(viewModel.UiState);
         };
         
         main = new MainWindow

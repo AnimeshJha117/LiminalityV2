@@ -2,6 +2,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiminalityV2.Desktop.Models;
+using System.Text.Json;
 
 namespace LiminalityV2.Desktop.ViewModels;
 
@@ -28,16 +29,28 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
     private string _displayNameDraft = "";
 
     public bool IsDisplayNameReadOnly => !IsEditingDisplayName;
+    
+    private ThemeSettings _originalTheme = ThemeSettings.CreateDefault();
+    private UiState _originalUiState = UiState.CreateDefault();
+    private string _displayNameAtEditStart = "";
+
+    [ObservableProperty]
+    private string _saveMessage = "";
+
+    private static T Clone<T>(T value) where T : class => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value))
+                                                          ?? throw new InvalidOperationException($"Couldn't copy {typeof(T).Name}.");
+    
     [RelayCommand]
     private void BeginEditDisplayName()
     {
-        DisplayNameDraft = Main.UiState.DisplayName;
+        _displayNameAtEditStart = Main.UiState.DisplayName;
         IsEditingDisplayName = true;
     }
 
     [RelayCommand]
     private void CancelDisplayNameEdit()
     {
+        Main.UiState.DisplayName = _displayNameAtEditStart;
         IsEditingDisplayName = false;
     }
 
@@ -51,92 +64,40 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
     public ProfileSettingsViewModel(MainViewModel main)
     {
         Main = main;
-        DisplayNameDraft = Main.UiState.DisplayName;
+        _originalTheme = Clone(Main.Theme);
+        _originalUiState = Clone(Main.UiState);
     }
 
     [RelayCommand]
     private void ToggleMyIdReveal() => IsMyIdRevealed = !IsMyIdRevealed;
-
-    [RelayCommand]
-    private void SaveProfile()
-    {
-        if (IsEditingDisplayName)
-        {
-            Main.UiState.DisplayName = DisplayNameDraft;
-            IsEditingDisplayName = false;
-        }
-        
-        Main.UiState.Normalize();
-        Main.UiStateService?.Save(Main.UiState);
-        ProfileMessage = "Profile saved.";
-    }
-
-    public void SetAvatarPath(string path)
-    {
-        Main.UiState.AvatarPath = path;
-        Main.UiStateService?.Save(Main.UiState);
-        ProfileMessage = string.IsNullOrEmpty(path) ? "Profile picture cleared." : "Profile picture updated.";
-    }
+    
+    public void SetAvatarPath(string path) => Main.UiState.AvatarPath = path;
 
     [RelayCommand]
     private void ClearAvatar() => SetAvatarPath("");
-    public void SetBackgroundImagePath(string path)
-    {
-        Main.Theme.Background.ImagePath = path;
-        Main.ThemeService?.Save(Main.Theme);
-        ThemeMessage = string.IsNullOrEmpty(path) ? "Background image cleared." : "Background image updated.";
-    }
+
+    public void SetBackgroundImagePath(string path) => Main.Theme.Background.ImagePath = path;
 
     [RelayCommand]
     private void ClearBackgroundImage() => SetBackgroundImagePath("");
-
+    
     [RelayCommand]
-    private void SaveTheme()
+    private void ResetThemeToDefault()
     {
-        Main.Theme.Normalize();
-        Main.ThemeService?.Save(Main.Theme);
-        ThemeMessage = "Theme saved.";
-    }
-
-    [RelayCommand]
-    private void ApplyDefaultPreset() => ApplyTheme(ThemeSettings.CreateDefault(), "Applied Default preset.");
-
-    [RelayCommand]
-    private void ApplyMidnightGlowPreset()
-    {
-        var theme = ThemeSettings.CreateDefault();
-        theme.Name = "Midnight Glow";
-        theme.Background.ScrimColor = "#0A0E1A";
-        theme.Background.ScrimOpacity = 0.55;
-        theme.SenderBubble.BackgroundColor = "#CC2B3A67";
-        theme.SenderBubble.CornerRadius = 12;
-        theme.SenderBubble.BorderColor = "#665865F2";
-        theme.SenderBubble.BorderThickness = 1;
-        theme.SenderBubble.ShadowEnabled = true;
-        theme.ReceiverBubble.BackgroundColor = "#CC1B1F2E";
-        theme.ReceiverBubble.CornerRadius = 12;
-        theme.ReceiverBubble.BorderColor = "#44FFFFFF";
-        theme.ReceiverBubble.BorderThickness = 1;
-        theme.SenderUsername.Color = "#8EA1E1";
-        theme.SenderUsername.Glow.IsEnabled = true;
-        theme.SenderUsername.Glow.Color = "#5865F2";
-        theme.SenderUsername.Glow.BlurRadius = 8;
-        theme.ReceiverUsername.Color = "#7CE8FF";
-        theme.ReceiverUsername.Glow.IsEnabled = true;
-        theme.ReceiverUsername.Glow.Color = "#2CCCE4";
-        theme.ReceiverUsername.Glow.BlurRadius = 8;
-        theme.SenderMessage.Color = "#F2F4F8";
-        theme.ReceiverMessage.Color = "#EAECEF";
-        ApplyTheme(theme, "Applied Midnight Glow preset.");
+        Main.Theme = ThemeSettings.CreateDefault();
+        ThemeMessage = "Default theme previewed. Press Save to keep it.";
     }
 
     public void ImportTheme(string path)
     {
         if (Main.ThemeService is null) return;
+
         try
         {
             var loaded = Main.ThemeService.Import(path);
-            ApplyTheme(loaded, $"Imported \"{loaded.Name}\".");
+            loaded.Normalize();
+            Main.Theme = loaded;
+            ThemeMessage = $"Imported \"{loaded.Name}\". Press Save to keep it.";
         }
         catch (Exception ex)
         {
@@ -157,13 +118,50 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
             ThemeMessage = $"Couldn't export theme: {ex.Message}";
         }
     }
-
-    private void ApplyTheme(ThemeSettings theme, string message)
+    
+    [RelayCommand]
+    private void SaveAll()
     {
-        theme.Normalize();
-        Main.Theme = theme;
-        Main.ThemeService?.Save(theme);
-        OnPropertyChanged(nameof(ThemeName));
-        ThemeMessage = message;
+        var name = Main.UiState.DisplayName.Trim();
+        if (name.Length is 0 or > 64)
+        {
+            ProfileMessage = "Enter a display name (1–64 characters).";
+            return;
+        }
+
+        try
+        {
+            Main.UiState.DisplayName = name;
+            Main.Theme.Normalize();
+            Main.UiState.Normalize();
+
+            Main.ThemeService?.Save(Main.Theme);
+            Main.UiStateService?.Save(Main.UiState);
+
+            // A later Cancel should restore this newly saved state.
+            _originalTheme = Clone(Main.Theme);
+            _originalUiState = Clone(Main.UiState);
+            IsEditingDisplayName = false;
+            SaveMessage = "Changes saved.";
+        }
+        catch (Exception ex)
+        {
+            SaveMessage = $"Couldn't save changes: {ex.Message}";
+        }
+    }
+    
+    public void CancelChanges()
+    {
+        Main.Theme = Clone(_originalTheme);
+
+        Main.UiState.DisplayName = _originalUiState.DisplayName;
+        Main.UiState.AvatarPath = _originalUiState.AvatarPath;
+        Main.UiState.StatusText = _originalUiState.StatusText;
+        Main.UiState.IsLeftPanelCollapsed = _originalUiState.IsLeftPanelCollapsed;
+        Main.UiState.IsRightPanelOpen = _originalUiState.IsRightPanelOpen;
+        Main.UiState.NotificationVolumePercent = _originalUiState.NotificationVolumePercent;
+
+        IsEditingDisplayName = false;
+        SaveMessage = "";
     }
 }

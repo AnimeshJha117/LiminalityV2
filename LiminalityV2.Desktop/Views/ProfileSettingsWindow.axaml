@@ -47,7 +47,7 @@
             BorderThickness="0"
             ClipToBounds="True">
 
-        <Grid RowDefinitions="40,*">
+        <Grid RowDefinitions="40,*,Auto">
             <Border Grid.Row="0" Padding="14,0,6,0"
                     Background="Transparent"
                     PointerPressed="TitleBar_PointerPressed">
@@ -111,7 +111,7 @@
                                                 FontWeight="SemiBold" />
 
                                         <TextBox Grid.Column="0"
-                                                 Text="{Binding DisplayNameDraft, UpdateSourceTrigger=PropertyChanged}"
+                                                 Text="{Binding Main.UiState.DisplayName, UpdateSourceTrigger=PropertyChanged}"
                                                  IsVisible="{Binding IsEditingDisplayName}"
                                                  Watermark="Display name"
                                                  MinWidth="150" />
@@ -137,7 +137,6 @@
                             </Grid>
 
                             <StackPanel Orientation="Horizontal" Spacing="12">
-                                <Button Content="Save profile" Command="{Binding SaveProfileCommand}" />
                                 <TextBlock Text="{Binding ProfileMessage}" VerticalAlignment="Center" Opacity="0.75"
                                            FontSize="12" />
                             </StackPanel>
@@ -231,9 +230,7 @@
 
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button Content="Default"
-                                        Command="{Binding ApplyDefaultPresetCommand}" />
-                                <Button Content="Midnight Glow"
-                                        Command="{Binding ApplyMidnightGlowPresetCommand}" />
+                                        Command="{Binding ResetThemeToDefaultCommand}" />
                             </StackPanel>
 
                             <Separator />
@@ -253,10 +250,6 @@
                                        TextWrapping="Wrap" />
 
                             <Separator />
-
-                            <Button Content="Save theme"
-                                    Command="{Binding SaveThemeCommand}"
-                                    HorizontalAlignment="Left" />
 
                         </StackPanel>
                     </ScrollViewer>
@@ -852,6 +845,26 @@
                 </TabItem>
 
             </TabControl>
+            
+            <Border Grid.Row="2"
+                    Padding="14,10"
+                    BorderBrush="#22808080"
+                    BorderThickness="0,1,0,0">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding SaveMessage}"
+                               VerticalAlignment="Center"
+                               Opacity="0.75" />
+
+                    <Button Grid.Column="1"
+                            Content="Cancel"
+                            Click="CloseWindow_Click" />
+
+                    <Button Grid.Column="2"
+                            Content="Save"
+                            Command="{Binding SaveAllCommand}" />
+                </Grid>
+            </Border>
 
             <Border Background="Transparent" HorizontalAlignment="Stretch" Grid.RowSpan="2"
                     VerticalAlignment="Top" Height="6" Cursor="SizeNorthSouth"

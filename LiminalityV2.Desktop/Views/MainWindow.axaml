@@ -542,21 +542,38 @@
                                                         CornerRadius="8"
                                                         Background="#33202020">
                                                     <StackPanel Spacing="6">
-                                                        <Button Background="Transparent"
-                                                                BorderThickness="0"
-                                                                Padding="0"
-                                                                Width="320"
+                                                        <!-- Image Button -->
+                                                        <Border Width="320"
                                                                 Height="240"
-                                                                Cursor="Hand"
-                                                                Click="OpenAttachment_Click"
-                                                                IsEnabled="{Binding IsAvailable}"
-                                                                IsVisible="{Binding IsImagePreviewVisible}">
-                                                            <controls:AttachmentThumbnail
-                                                                FilePath="{Binding LocalFilePath}"
-                                                                Width="320"
-                                                                Height="240"
-                                                                Stretch="Uniform" />
-                                                        </Button>
+                                                                IsVisible="{Binding IsImageAttachment}"
+                                                                CornerRadius="6"
+                                                                ClipToBounds="True"
+                                                                Background="#22101010">
+                                                            <Grid>
+                                                                <TextBlock
+                                                                    Text="Image preview will appear after download"
+                                                                    HorizontalAlignment="Center"
+                                                                    VerticalAlignment="Center"
+                                                                    TextWrapping="Wrap"
+                                                                    TextAlignment="Center"
+                                                                    Opacity="0.65"
+                                                                    IsVisible="{Binding ShowImagePlaceholder}" />
+
+                                                                <Button Background="Transparent"
+                                                                        BorderThickness="0"
+                                                                        Padding="0"
+                                                                        Cursor="Hand"
+                                                                        Click="OpenAttachment_Click"
+                                                                        IsEnabled="{Binding IsAvailable}"
+                                                                        IsVisible="{Binding IsImagePreviewVisible}">
+                                                                    <controls:AttachmentThumbnail
+                                                                        FilePath="{Binding LocalFilePath}"
+                                                                        Width="320"
+                                                                        Height="240"
+                                                                        Stretch="Uniform" />
+                                                                </Button>
+                                                            </Grid>
+                                                        </Border>
 
                                                         <Button Background="Transparent"
                                                                 BorderThickness="0"

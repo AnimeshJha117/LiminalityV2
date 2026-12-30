@@ -41,6 +41,8 @@ public sealed class ChatItem : ObservableObject
     public bool IsAvailable => _isAvailable;
     public string? LocalFilePath => _localFilePath;
     public bool IsImagePreviewVisible => Attachment?.Kind == FileKind.Image && IsAvailable && !string.IsNullOrEmpty(LocalFilePath);
+    public bool IsImageAttachment => Attachment?.Kind == FileKind.Image;
+    public bool ShowImagePlaceholder => IsImageAttachment && !IsImagePreviewVisible;
     public string FileSizeText => Attachment is null ? "" : FormatSize(Attachment.Size);
 
     public bool ShowDownloadButton => IsFile && !IsAvailable;
@@ -79,6 +81,7 @@ public sealed class ChatItem : ObservableObject
         SetProperty(ref _transferStatus, transferStatus, nameof(TransferPercent));
 
         OnPropertyChanged(nameof(IsImagePreviewVisible));
+        OnPropertyChanged(nameof(ShowImagePlaceholder));
         OnPropertyChanged(nameof(ShowDownloadButton));
         OnPropertyChanged(nameof(IsDownloading));
         OnPropertyChanged(nameof(IsDownloadEnabled));

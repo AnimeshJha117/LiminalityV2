@@ -16,6 +16,7 @@ public partial class ProfileSettingsWindow : Window
     public ProfileSettingsWindow()
     {
         InitializeComponent();
+        Closing += (_, _) => (DataContext as ProfileSettingsViewModel)?.CancelChanges();
     }
     
     private void ResizeTop_PointerPressed(object? sender, PointerPressedEventArgs e) => BeginResizeDrag(WindowEdge.North, e);

@@ -136,11 +136,6 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel vm)
         {
             var baseTitle = Title ?? "LiminalityV2";
-            vm.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName == nameof(MainViewModel.TotalUnread))
-                    Title = vm.TotalUnread > 0 ? $"({vm.TotalUnread}) {baseTitle}" : baseTitle;
-            };
             
             vm.PropertyChanged += (_, args) =>
             {
