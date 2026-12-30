@@ -66,4 +66,36 @@ public class NotificationTests
     {
         Assert.Equal("", NotificationPreview.Of("   \n "));
     }
+    
+    [Fact]
+    public void Around_centers_snippet_around_matching_term()
+    {
+        var text = new string('a', 120) + " treasure " + new string('b', 120);
+
+        var snippet = NotificationPreview.Around(text, "treasure", maxLength: 40);
+
+        Assert.Contains("treasure", snippet);
+        Assert.StartsWith("...", snippet);
+        Assert.EndsWith("...", snippet);
+    }
+
+    [Fact]
+    public void Around_hides_spoilers_and_strips_direction_controls()
+    {
+        var snippet = NotificationPreview.Around("before ||secret\u202Eword|| after", "secret", maxLength: 80);
+
+        Assert.Equal("before [spoiler] after", snippet);
+    }
+
+    [Fact]
+    public void Around_falls_back_to_start_when_term_differs_by_diacritics_and_keeps_emoji_intact()
+    {
+        var text = new string('x', 39) + "😀" + " Café tail " + new string('y', 80);
+
+        var snippet = NotificationPreview.Around(text, "cafe", maxLength: 40);
+
+        Assert.StartsWith(new string('x', 39), snippet);
+        Assert.EndsWith("...", snippet);
+        Assert.DoesNotContain("\uFFFD", snippet);
+    }
 }

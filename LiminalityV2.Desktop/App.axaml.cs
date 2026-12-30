@@ -6,11 +6,9 @@ using LiminalityV2.Desktop.ViewModels;
 using LiminalityV2.Desktop.Views;
 using System.Threading.Tasks;
 using System.Linq;
-using System.Threading.Tasks;
 using Avalonia.Controls;
 using LiminalityV2.App;
 using LiminalityV2.Crypto;
-using LiminalityV2.Desktop.Views;
 using LiminalityV2.Desktop.Services;
 using LiminalityV2.Desktop.Models;
 

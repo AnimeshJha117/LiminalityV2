@@ -7,7 +7,6 @@ using CommunityToolkit.Mvvm.Input;
 using LiminalityV2.App;
 using LiminalityV2.Crypto;
 using System.IO;
-using LiminalityV2.Crypto;
 
 namespace LiminalityV2.Desktop.ViewModels;
 

@@ -88,7 +88,7 @@
                 <TextBlock TextWrapping="Wrap" Opacity="0.7" FontSize="12" Text="Swaps one word for a random one. Word 8 can't be swapped alone: it contains a check code and updates itself."/>
                 <Separator Margin="0,8"/>
                 <TextBlock Text="{Binding ConfirmPrompt}" TextWrapping="Wrap"/>
-                <TextBox Text="{Binding ConfirmInput}" Watermark="word word word"/>
+                <TextBox Text="{Binding ConfirmInput}" PlaceholderText="word word word"/>
                 <Button Content="Create my identity" Command="{Binding CreateCommand}"/>
                 <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="OrangeRed"/>
                 <Button Content="Back" Command="{Binding BackCommand}"/>
@@ -98,7 +98,7 @@
             <StackPanel IsVisible="{Binding IsRestore}" Spacing="10">
                 <TextBlock Text="Restore from your 8 words" FontSize="22" FontWeight="Bold"/>
                 <TextBlock TextWrapping="Wrap" Text="Type your 8 words in order, separated by spaces."/>
-                <TextBox Text="{Binding RestoreText}" AcceptsReturn="True" TextWrapping="Wrap" Height="90" Watermark="word word word word word word word word"/>
+                <TextBox Text="{Binding RestoreText}" AcceptsReturn="True" TextWrapping="Wrap" Height="90" PlaceholderText="word word word word word word word word"/>
                 <Button Content="Check words" Command="{Binding CheckWordsCommand}"/>
                 <StackPanel IsVisible="{Binding HasCandidate}" Spacing="8">
                     <TextBlock Text="Your ID starts with:" Opacity="0.7"/>

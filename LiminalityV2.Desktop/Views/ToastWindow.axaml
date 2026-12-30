@@ -5,7 +5,7 @@
         x:Class="LiminalityV2.Desktop.Views.ToastWindow"
         x:DataType="vm:ToastViewModel"
         Width="340" Height="84"
-        SystemDecorations="None"
+        WindowDecorations="None"
         ShowInTaskbar="False"
         ShowActivated="False"
         Topmost="True"

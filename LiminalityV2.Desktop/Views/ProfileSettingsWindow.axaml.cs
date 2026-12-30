@@ -5,7 +5,6 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using LiminalityV2.Desktop.ViewModels;
-using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 

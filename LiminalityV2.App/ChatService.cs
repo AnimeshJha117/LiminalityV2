@@ -151,6 +151,21 @@ public sealed class ChatService : IAsyncDisposable
     public bool RenameContact(string contactId, string displayName) => _contacts.UpdateName(contactId, displayName);
     public List<Message> GetMessagesPage(string contactId, Message? before, int limit = 100) =>
         _messages.GetMessagesPage(_identity.UserId, contactId.ToLowerInvariant(), before, limit);
+    
+    public List<Message> GetPage(string contactId, MessageCursor? cursor, PageDirection direction, int limit = 100) =>
+        _messages.GetPage(_identity.UserId, contactId.ToLowerInvariant(), cursor, direction, limit);
+
+    public MessageWindowResult GetAround(string contactId, MessageCursor targetCursor, int before = 50, int after = 50) =>
+        _messages.GetAround(_identity.UserId, contactId.ToLowerInvariant(), targetCursor, before, after);
+
+    public MessageSearchResult SearchMessages(
+        string contactId,
+        string query,
+        MessageKind? kindFilter = null,
+        MessageCursor? before = null,
+        int limit = 50) =>
+        _messages.Search(_identity.UserId, contactId.ToLowerInvariant(), query, kindFilter, before, limit);
+    
     public List<Message> GetConversation(string contactId) => _messages.GetConversation(_identity.UserId, contactId.ToLowerInvariant());
 
     // Saves the message first, then tries to deliver in the background.

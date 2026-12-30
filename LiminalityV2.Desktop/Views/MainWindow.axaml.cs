@@ -8,9 +8,6 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.VisualTree;
-using Avalonia.Controls;
-using Avalonia.Input;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
@@ -53,6 +50,7 @@ public partial class MainWindow : Window
                     if (!_isRestoringHistoryScroll)
                         UpdateJumpToLatestVisibility(scroll);
                     LoadOlderAtTop(scroll);
+                    LoadNewerAtBottom(scroll);
                 };
             }
         };
@@ -132,21 +130,37 @@ public partial class MainWindow : Window
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        
+
         if (DataContext is MainViewModel vm)
         {
             var baseTitle = Title ?? "LiminalityV2";
-            
             vm.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == nameof(MainViewModel.TotalUnread))
                     Title = vm.TotalUnread > 0 ? $"({vm.TotalUnread}) {baseTitle}" : baseTitle;
 
                 if (args.PropertyName == nameof(MainViewModel.SelectedContact))
-                {
-                    Dispatcher.UIThread.Post(JumpToLatest, DispatcherPriority.Background);
-                }
+                    Dispatcher.UIThread.Post(ScrollToBottom, DispatcherPriority.Background);
             };
+
+            vm.ScrollToMessageRequested += item =>
+                Dispatcher.UIThread.Post(() => MessageList.ScrollIntoView(item), DispatcherPriority.Background);
+
+            vm.ScrollToLatestRequested += () => Dispatcher.UIThread.Post(ScrollToBottom, DispatcherPriority.Background);
+        }
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (e.Key == Key.F && e.KeyModifiers.HasFlag(KeyModifiers.Control) &&
+            DataContext is MainViewModel vm && vm.HasSelectedContact)
+        {
+            vm.OpenSearchCommand.Execute(null);
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
         }
     }
 
@@ -364,10 +378,35 @@ public partial class MainWindow : Window
         vm.ShowJumpToLatest = bottomOffset - scroll.Offset.Y > 32;
     }
 
-    private void JumpToLatest_Click(object? sender, RoutedEventArgs e)
-    { JumpToLatest(); }
+    private void LoadNewerAtBottom(ScrollViewer scroll)
+    {
+        var bottomOffset = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
+        if (_isRestoringHistoryScroll || bottomOffset - scroll.Offset.Y > 24 || DataContext is not MainViewModel vm || !vm.HasNewerMessages)
+            return;
 
-    private void JumpToLatest()
+        _isRestoringHistoryScroll = true;
+        try
+        {
+            if (!vm.LoadNewerMessages())
+            {
+                _isRestoringHistoryScroll = false;
+                return;
+            }
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                _isRestoringHistoryScroll = false;
+                UpdateJumpToLatestVisibility(scroll);
+            }, DispatcherPriority.Background);
+        }
+        catch
+        {
+            _isRestoringHistoryScroll = false;
+            throw;
+        }
+    }
+
+    private void ScrollToBottom()
     {
         if (_messageScrollViewer is not { } scroll)
             return;

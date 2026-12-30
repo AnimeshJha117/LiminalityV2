@@ -10,6 +10,7 @@ using LiminalityV2.Core;
 using LiminalityV2.Desktop.Models;
 using LiminalityV2.Desktop.Services;
 using System.Threading.Tasks;
+using System.Threading;
 
 namespace LiminalityV2.Desktop.ViewModels;
 
@@ -97,6 +98,7 @@ public partial class MainViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(DisplayedContactId))]
     [NotifyPropertyChangedFor(nameof(ContactAddressText))]
     [NotifyPropertyChangedFor(nameof(ContactAddedText))]
+    [NotifyPropertyChangedFor(nameof(IsSearchPanelVisible))]
     private Contact? _selectedContact;
 
     [ObservableProperty]
@@ -119,11 +121,60 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _sendError = "";
 
     public ObservableCollection<ChatItem> Messages { get; } = new();
-    private const int MessagesPerPage = 100;
+        private const int MessagesPerPage = 100;
+    private const int MaxWindowMessages = 200;
     private bool _hasOlderMessages;
+    private bool _hasNewerMessages;
+    private bool _isViewingLatest = true;
+
     public bool HasOlderMessages => _hasOlderMessages;
-    
-    [ObservableProperty] private bool _showJumpToLatest;
+    public bool HasNewerMessages => _hasNewerMessages;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsJumpButtonVisible))]
+    private bool _showJumpToLatest;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingNewMessages))]
+    [NotifyPropertyChangedFor(nameof(PendingNewMessagesText))]
+    [NotifyPropertyChangedFor(nameof(IsJumpButtonVisible))]
+    private int _pendingNewCount;
+
+    public bool HasPendingNewMessages => PendingNewCount > 0;
+    public string PendingNewMessagesText => PendingNewCount == 1 ? "1 new message" : $"{PendingNewCount} new messages";
+    public bool IsJumpButtonVisible => ShowJumpToLatest || !_isViewingLatest || PendingNewCount > 0;
+
+    public event Action<ChatItem>? ScrollToMessageRequested;
+    public event Action? ScrollToLatestRequested;
+
+    // Search state
+    public ObservableCollection<SearchHitItem> SearchResults { get; } = new();
+    private CancellationTokenSource? _searchCts;
+    private MessageCursor? _searchNextCursor;
+    private int _activeSearchIndex = -1;
+    private ChatItem? _highlightedItem;
+    private DispatcherTimer? _highlightTimer;
+
+    [ObservableProperty] private string _searchQuery = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSearchPanelVisible))]
+    private bool _isSearchOpen;
+
+    public bool IsSearchPanelVisible => HasSelectedContact && IsSearchOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFilterAll))]
+    [NotifyPropertyChangedFor(nameof(IsFilterFiles))]
+    private MessageKind? _searchKindFilter;
+
+    public bool IsFilterAll => SearchKindFilter is null;
+    public bool IsFilterFiles => SearchKindFilter == MessageKind.File;
+
+    [ObservableProperty] private bool _searchHasMore;
+    [ObservableProperty] private bool _isSearching;
+    [ObservableProperty] private string _searchStatusText = "";
+    [ObservableProperty] private string _searchNotice = "";
 
     public MainViewModel()
     {
@@ -489,7 +540,7 @@ public partial class MainViewModel : ViewModelBase
         Dispatcher.UIThread.Post(() =>
         {
             if (!NotificationPolicy.ShouldNotify(
-                    _isWindowActive, SelectedContact?.UserId, message.SenderId) && !ShowJumpToLatest)
+                    _isWindowActive, SelectedContact?.UserId, message.SenderId) && _isViewingLatest && !ShowJumpToLatest)
                 return;
             var contact = Contacts.FirstOrDefault(c => c.UserId == message.SenderId);
             if (contact is null) return;
@@ -537,6 +588,7 @@ public partial class MainViewModel : ViewModelBase
         RenameError = "";
         IsEditingAddress = false;
         AddressError = "";
+        CloseSearch();
         LoadConversation();
     }
 
@@ -545,16 +597,20 @@ public partial class MainViewModel : ViewModelBase
     private void OnSyncFinished(string contactId, int recovered)
     {
         UpdateSyncState();
-        if (recovered > 0 && SelectedContact?.UserId == contactId) LoadConversation();
+        if (recovered <= 0 || SelectedContact?.UserId != contactId) return;
+
+        if (_isViewingLatest)
+            LoadConversation();
+        else
+            PendingNewCount += recovered;
     }
-    
+
     public bool LoadOlderMessages()
     {
         if (_chat is null || SelectedContact is null || !_hasOlderMessages || Messages.Count == 0)
             return false;
 
-        var page = _chat.GetMessagesPage(SelectedContact.UserId, Messages[0].Message, MessagesPerPage);
-
+        var page = _chat.GetPage(SelectedContact.UserId, MessageCursor.FromMessage(Messages[0].Message), PageDirection.Older, MessagesPerPage);
         if (page.Count == 0)
         {
             SetHasOlderMessages(false);
@@ -562,34 +618,106 @@ public partial class MainViewModel : ViewModelBase
         }
 
         var undelivered = _chat.GetUndeliveredIds(SelectedContact.UserId);
-
-        // Insert from newest to oldest so the resulting collection stays chronological.
         for (var i = page.Count - 1; i >= 0; i--)
             Messages.Insert(0, ToItem(page[i], undelivered));
 
         SetHasOlderMessages(page.Count == MessagesPerPage);
+
+        // Trim from the bottom so the top scroll anchor never shifts.
+        if (Messages.Count > MaxWindowMessages)
+        {
+            while (Messages.Count > MaxWindowMessages)
+                Messages.RemoveAt(Messages.Count - 1);
+
+            SetHasNewerMessages(true);
+            SetIsViewingLatest(false);
+        }
+
         return true;
+    }
+
+    public bool LoadNewerMessages()
+    {
+        if (_chat is null || SelectedContact is null || !_hasNewerMessages || Messages.Count == 0)
+            return false;
+
+        var page = _chat.GetPage(SelectedContact.UserId, MessageCursor.FromMessage(Messages[^1].Message), PageDirection.Newer, MessagesPerPage);
+        if (page.Count == 0)
+        {
+            SetHasNewerMessages(false);
+            SetIsViewingLatest(true);
+            PendingNewCount = 0;
+            return false;
+        }
+
+        var undelivered = _chat.GetUndeliveredIds(SelectedContact.UserId);
+        foreach (var message in page)
+            Messages.Add(ToItem(message, undelivered));
+
+        var hasMore = page.Count == MessagesPerPage;
+        SetHasNewerMessages(hasMore);
+        if (!hasMore)
+        {
+            SetIsViewingLatest(true);
+            PendingNewCount = 0;
+        }
+
+        if (Messages.Count > MaxWindowMessages)
+        {
+            while (Messages.Count > MaxWindowMessages)
+                Messages.RemoveAt(0);
+
+            SetHasOlderMessages(true);
+        }
+
+        return true;
+    }
+
+    [RelayCommand]
+    public void JumpToLatest()
+    {
+        if (!_isViewingLatest)
+            LoadConversation();
+
+        PendingNewCount = 0;
+        ScrollToLatestRequested?.Invoke();
     }
 
     private void SetHasOlderMessages(bool value)
     {
-        if (_hasOlderMessages == value)
-            return;
-
+        if (_hasOlderMessages == value) return;
         _hasOlderMessages = value;
         OnPropertyChanged(nameof(HasOlderMessages));
     }
 
+    private void SetHasNewerMessages(bool value)
+    {
+        if (_hasNewerMessages == value) return;
+        _hasNewerMessages = value;
+        OnPropertyChanged(nameof(HasNewerMessages));
+    }
+
+    private void SetIsViewingLatest(bool value)
+    {
+        if (_isViewingLatest == value) return;
+        _isViewingLatest = value;
+        OnPropertyChanged(nameof(IsJumpButtonVisible));
+    }
+
     private void LoadConversation()
     {
+        ClearHighlight();
         Messages.Clear();
         SendError = "";
         SetHasOlderMessages(false);
+        SetHasNewerMessages(false);
+        SetIsViewingLatest(true);
+        PendingNewCount = 0;
 
         if (_chat is null || SelectedContact is null)
             return;
 
-        var page = _chat.GetMessagesPage(SelectedContact.UserId, before: null, MessagesPerPage);
+        var page = _chat.GetPage(SelectedContact.UserId, cursor: null, PageDirection.Older, MessagesPerPage);
         var undelivered = _chat.GetUndeliveredIds(SelectedContact.UserId);
 
         foreach (var message in page)
@@ -629,7 +757,12 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             var message = _chat.Send(SelectedContact.UserId, DraftText);
-            Messages.Add(ToItem(message, new HashSet<Guid> { message.Id }));
+            
+            if (!_isViewingLatest)
+                JumpToLatest();
+            else
+                Messages.Add(ToItem(message, new HashSet<Guid> { message.Id }));
+            
             DraftText = "";
             SendError = "";
         }
@@ -644,6 +777,13 @@ public partial class MainViewModel : ViewModelBase
         Dispatcher.UIThread.Post(() =>
         {
             if (SelectedContact is null || message.SenderId != SelectedContact.UserId) return;
+
+            if (!_isViewingLatest)
+            {
+                PendingNewCount++;
+                return;
+            }
+
             if (Messages.Any(i => i.Id == message.Id)) return;
             Messages.Add(ToItem(message, new HashSet<Guid>()));
         });
@@ -678,7 +818,12 @@ public partial class MainViewModel : ViewModelBase
 
             // The user may have changed contacts while the file was importing.
             if (SelectedContact?.UserId == contactId)
-                Messages.Add(ToItem(message, new HashSet<Guid> { message.Id }));
+            {
+                if (!_isViewingLatest)
+                    JumpToLatest();
+                else
+                    Messages.Add(ToItem(message, new HashSet<Guid> { message.Id }));
+            }
 
             SendError = "";
         }
@@ -722,5 +867,250 @@ public partial class MainViewModel : ViewModelBase
                 item.SetFileState(available, path, status);
             }
         });
+    }
+    
+        partial void OnSearchQueryChanged(string value)
+    {
+        SearchNotice = "";
+        _searchCts?.Cancel();
+        _searchCts = null;
+
+        if (!HasSelectedContact) return;
+
+        var normalized = SearchText.Normalize(value);
+        if (normalized.Length == 0)
+        {
+            ClearSearchResults();
+            SearchStatusText = "";
+            return;
+        }
+
+        IsSearchOpen = true;
+
+        if (normalized.Length < SearchText.MinQueryLength)
+        {
+            ClearSearchResults();
+            SearchStatusText = $"Type at least {SearchText.MinQueryLength} characters.";
+            return;
+        }
+
+        if (normalized.Length > SearchText.MaxQueryLength)
+        {
+            ClearSearchResults();
+            SearchStatusText = $"Search query is too long (max {SearchText.MaxQueryLength} characters).";
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _searchCts = cts;
+        var contactId = SelectedContact!.UserId;
+        _ = DebouncedSearchAsync(contactId, value, cts.Token);
+    }
+
+    [RelayCommand]
+    private void OpenSearch()
+    {
+        if (!HasSelectedContact) return;
+        IsSearchOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseSearch()
+    {
+        _searchCts?.Cancel();
+        _searchCts = null;
+        IsSearchOpen = false;
+        SearchQuery = "";
+        ClearSearchResults();
+        SearchStatusText = "";
+        SearchNotice = "";
+    }
+
+    [RelayCommand]
+    private void SetSearchFilterAll() => ApplySearchFilter(null);
+
+    [RelayCommand]
+    private void SetSearchFilterFiles() => ApplySearchFilter(MessageKind.File);
+
+    private void ApplySearchFilter(MessageKind? filter)
+    {
+        if (SearchKindFilter == filter) return;
+        SearchKindFilter = filter;
+        TriggerImmediateSearch();
+    }
+
+    private void TriggerImmediateSearch()
+    {
+        _searchCts?.Cancel();
+        _searchCts = null;
+        if (!HasSelectedContact) return;
+
+        var normalized = SearchText.Normalize(SearchQuery);
+        if (normalized.Length is < SearchText.MinQueryLength or > SearchText.MaxQueryLength) return;
+
+        var cts = new CancellationTokenSource();
+        _searchCts = cts;
+        _ = ExecuteSearchAsync(SelectedContact!.UserId, SearchQuery, SearchKindFilter, reset: true, cts.Token);
+    }
+
+    [RelayCommand]
+    private void LoadMoreSearchResults()
+    {
+        if (_chat is null || SelectedContact is null || !SearchHasMore || _searchNextCursor is null || IsSearching)
+            return;
+
+        var cts = new CancellationTokenSource();
+        _searchCts?.Cancel();
+        _searchCts = cts;
+        _ = ExecuteSearchAsync(SelectedContact.UserId, SearchQuery, SearchKindFilter, reset: false, cts.Token);
+    }
+
+    private async Task DebouncedSearchAsync(string contactId, string query, CancellationToken ct)
+    {
+        try
+        { await Task.Delay(250, ct); }
+        catch (OperationCanceledException)
+        { return; }
+
+        await ExecuteSearchAsync(contactId, query, SearchKindFilter, reset: true, ct);
+    }
+
+    private async Task ExecuteSearchAsync(
+        string contactId,
+        string query,
+        MessageKind? filter,
+        bool reset,
+        CancellationToken ct)
+    {
+        if (_chat is null) return;
+        var cursor = reset ? null : _searchNextCursor;
+
+        IsSearching = true;
+        try
+        {
+            var result = await Task.Run(() => _chat.SearchMessages(contactId, query, filter, cursor, limit: 50), ct);
+            if (ct.IsCancellationRequested || SelectedContact?.UserId != contactId) return;
+
+            if (reset) ClearSearchResults();
+
+            var contactName = SelectedContact?.DisplayName ?? "Contact";
+            var myName = UiState.DisplayName;
+            foreach (var hit in result.Hits)
+            {
+                var senderName = hit.SenderId == MyId ? myName : contactName;
+                SearchResults.Add(new SearchHitItem(hit, senderName, query));
+            }
+
+            SearchHasMore = result.HasMore;
+            _searchNextCursor = result.Hits.Count > 0 ? result.Hits[^1].Cursor : null;
+            SearchStatusText = SearchResults.Count == 0
+                ? "No results"
+                : SearchHasMore
+                    ? $"{SearchResults.Count}+ results"
+                    : SearchResults.Count == 1 ? "1 result" : $"{SearchResults.Count} results";
+        }
+        catch (OperationCanceledException)
+        {
+            // superseded by a newer query
+        }
+        catch (Exception ex)
+        {
+            if (!ct.IsCancellationRequested)
+                SearchNotice = ex.Message;
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+                IsSearching = false;
+        }
+    }
+
+    private void ClearSearchResults()
+    {
+        SearchResults.Clear();
+        SearchHasMore = false;
+        _searchNextCursor = null;
+        _activeSearchIndex = -1;
+    }
+
+    [RelayCommand]
+    private void JumpToSearchHit(SearchHitItem? hit)
+    {
+        if (_chat is null || SelectedContact is null || hit is null) return;
+
+        var window = _chat.GetAround(SelectedContact.UserId, hit.Cursor, before: 50, after: 50);
+        if (!window.TargetFound)
+        {
+            SearchNotice = "That message could not be found.";
+            return;
+        }
+
+        SearchNotice = "";
+        for (var i = 0; i < SearchResults.Count; i++)
+            SearchResults[i].IsActive = SearchResults[i].Id == hit.Id;
+        _activeSearchIndex = SearchResults.IndexOf(hit);
+
+        ClearHighlight();
+        Messages.Clear();
+        var undelivered = _chat.GetUndeliveredIds(SelectedContact.UserId);
+        ChatItem? targetItem = null;
+        foreach (var message in window.Messages)
+        {
+            var item = ToItem(message, undelivered);
+            Messages.Add(item);
+            if (message.Id == hit.Id) targetItem = item;
+        }
+
+        SetHasOlderMessages(window.HasOlder);
+        SetHasNewerMessages(window.HasNewer);
+        SetIsViewingLatest(!window.HasNewer);
+        if (_isViewingLatest) PendingNewCount = 0;
+
+        if (targetItem is not null)
+        {
+            ScrollToMessageRequested?.Invoke(targetItem);
+            HighlightMessage(targetItem);
+        }
+    }
+
+    [RelayCommand]
+    private void NextSearchHit()
+    {
+        if (SearchResults.Count == 0) return;
+        var next = (_activeSearchIndex + 1) % SearchResults.Count;
+        JumpToSearchHit(SearchResults[next]);
+    }
+
+    [RelayCommand]
+    private void PreviousSearchHit()
+    {
+        if (SearchResults.Count == 0) return;
+        var prev = _activeSearchIndex <= 0 ? SearchResults.Count - 1 : _activeSearchIndex - 1;
+        JumpToSearchHit(SearchResults[prev]);
+    }
+
+    private void HighlightMessage(ChatItem item)
+    {
+        ClearHighlight();
+        _highlightedItem = item;
+        item.IsHighlighted = true;
+
+        _highlightTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _highlightTimer.Stop();
+        _highlightTimer.Tick -= OnHighlightTimerTick;
+        _highlightTimer.Tick += OnHighlightTimerTick;
+        _highlightTimer.Start();
+    }
+
+    private void OnHighlightTimerTick(object? sender, EventArgs e) => ClearHighlight();
+
+    private void ClearHighlight()
+    {
+        _highlightTimer?.Stop();
+        if (_highlightedItem is not null)
+        {
+            _highlightedItem.IsHighlighted = false;
+            _highlightedItem = null;
+        }
     }
 }

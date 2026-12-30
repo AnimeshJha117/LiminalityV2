@@ -195,6 +195,97 @@ public sealed class MessageStoreTests : IDisposable
         Assert.Equal(new long[] { 2, 3 }, older.Select(m => m.Sequence));
     }
     
+        [Fact]
+    public void Add_populates_search_text_and_kind_for_text_without_changing_signed_message()
+    {
+        const string text = "  Café\t||Secret||  ";
+        var message = MessageSigner.Create(_alice, _bob.UserId, 1, text);
+
+        Assert.True(_store.Add(message, DeliveryStatus.Pending));
+
+        var (searchText, kind) = ReadSearchColumns(message.Id);
+        Assert.Equal("cafe ||secret||", searchText);
+        Assert.Equal((int)MessageKind.Text, kind);
+
+        var loaded = _store.GetConversation(_alice.UserId, _bob.UserId).Single();
+        Assert.Equal(text, loaded.Text);
+        Assert.True(MessageSigner.Verify(loaded));
+    }
+
+    [Fact]
+    public void Add_indexes_only_sanitized_filename_for_file_messages()
+    {
+        var hash = new string('a', 64);
+        var attachment = FileAttachment.Create("folder/Réport_100%.pdf", 2048, hash, "application/pdf");
+        var message = MessageSigner.Create(_alice, _bob.UserId, 1, attachment.ToText());
+
+        Assert.True(_store.Add(message, DeliveryStatus.Delivered));
+
+        var (searchText, kind) = ReadSearchColumns(message.Id);
+        Assert.Equal("report_100%.pdf", searchText);
+        Assert.Equal((int)MessageKind.File, kind);
+        Assert.DoesNotContain(hash, searchText);
+        Assert.DoesNotContain("application/pdf", searchText);
+        Assert.DoesNotContain("sha256", searchText);
+
+        var loaded = _store.GetConversation(_alice.UserId, _bob.UserId).Single();
+        Assert.True(MessageSigner.Verify(loaded));
+    }
+
+    [Fact]
+    public void Initialize_sets_user_version_to_one_and_rejects_old_schema()
+    {
+        using (var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _dbPath }.ToString()))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "PRAGMA user_version;";
+            Assert.Equal(1L, (long)cmd.ExecuteScalar()!);
+        }
+
+        var legacyPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.db");
+        try
+        {
+            using (var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = legacyPath }.ToString()))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                                  CREATE TABLE Messages (
+                                      Id TEXT PRIMARY KEY, SenderId TEXT NOT NULL, RecipientId TEXT NOT NULL,
+                                      Sequence INTEGER NOT NULL, SentAt INTEGER NOT NULL, Text TEXT NOT NULL,
+                                      Signature BLOB NOT NULL, DeliveryStatus INTEGER NOT NULL
+                                  );
+                                  """;
+                cmd.ExecuteNonQuery();
+            }
+
+            var legacyStore = new MessageStore(legacyPath);
+            Assert.Throws<InvalidOperationException>(() => legacyStore.Initialize());
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+            {
+                var file = legacyPath + suffix;
+                if (File.Exists(file)) File.Delete(file);
+            }
+        }
+    }
+
+    private (string SearchText, int Kind) ReadSearchColumns(Guid id)
+    {
+        using var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _dbPath }.ToString());
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT SearchText, Kind FROM Messages WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$id", id.ToString());
+        using var reader = cmd.ExecuteReader();
+        Assert.True(reader.Read());
+        return (reader.GetString(0), reader.GetInt32(1));
+    }
+    
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

@@ -113,7 +113,7 @@
                                         <TextBox Grid.Column="0"
                                                  Text="{Binding Main.UiState.DisplayName, UpdateSourceTrigger=PropertyChanged}"
                                                  IsVisible="{Binding IsEditingDisplayName}"
-                                                 Watermark="Display name"
+                                                 PlaceholderText="Display name"
                                                  MinWidth="150" />
 
                                         <Button Grid.Column="1"
@@ -332,7 +332,7 @@
 
                                 <TextBox Grid.Row="3" Grid.Column="1"
                                          Text="{Binding Main.Theme.Background.ScrimColor}"
-                                         Watermark="#000000" />
+                                         PlaceholderText="#000000" />
 
                                 <TextBlock Grid.Row="4" Grid.Column="0"
                                            Text="Scrim opacity"
@@ -427,7 +427,7 @@
 
                                         <TextBox Grid.Row="1" Grid.Column="1"
                                                  Text="{Binding Main.Theme.SenderBubble.BackgroundColor}"
-                                                 Watermark="#33808080" />
+                                                 PlaceholderText="#33808080" />
 
                                         <TextBlock Grid.Row="2" Grid.Column="0"
                                                    Text="Opacity"
@@ -473,7 +473,7 @@
 
                                         <TextBox Grid.Row="4" Grid.Column="1"
                                                  Text="{Binding Main.Theme.SenderBubble.BorderColor}"
-                                                 Watermark="#00000000" />
+                                                 PlaceholderText="#00000000" />
 
                                         <TextBlock Grid.Row="5" Grid.Column="0"
                                                    Text="Border thickness"
@@ -513,7 +513,7 @@
 
                                         <TextBox Grid.Row="0" Grid.Column="1"
                                                  Text="{Binding Main.Theme.SenderBubble.ShadowColor}"
-                                                 Watermark="#000000" />
+                                                 PlaceholderText="#000000" />
 
                                         <TextBlock Grid.Row="1" Grid.Column="0"
                                                    Text="Shadow blur"
@@ -637,7 +637,7 @@
 
                                         <TextBox Grid.Row="1" Grid.Column="1"
                                                  Text="{Binding Main.Theme.ReceiverBubble.BackgroundColor}"
-                                                 Watermark="#33808080" />
+                                                 PlaceholderText="#33808080" />
 
                                         <TextBlock Grid.Row="2" Grid.Column="0"
                                                    Text="Opacity"
@@ -683,7 +683,7 @@
 
                                         <TextBox Grid.Row="4" Grid.Column="1"
                                                  Text="{Binding Main.Theme.ReceiverBubble.BorderColor}"
-                                                 Watermark="#00000000" />
+                                                 PlaceholderText="#00000000" />
 
                                         <TextBlock Grid.Row="5" Grid.Column="0"
                                                    Text="Border thickness"
@@ -723,7 +723,7 @@
 
                                         <TextBox Grid.Row="0" Grid.Column="1"
                                                  Text="{Binding Main.Theme.ReceiverBubble.ShadowColor}"
-                                                 Watermark="#000000" />
+                                                 PlaceholderText="#000000" />
 
                                         <TextBlock Grid.Row="1" Grid.Column="0"
                                                    Text="Shadow blur"
