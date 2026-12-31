@@ -75,10 +75,29 @@ public sealed class ChatItem : ObservableObject
         set => SetProperty(ref _isCopyButtonVisible, value);
     }
     
+    private bool _isDateMarkerVisible;
+
+    public string DateMarkerText => $"— {Message.SentAt.ToLocalTime():dd MMM} —";
+
+    public bool IsDateMarkerVisible
+    {
+        get => _isDateMarkerVisible;
+        set => SetProperty(ref _isDateMarkerVisible, value);
+    }
+    
+    public bool IsDelivered => Status == "delivered";
+    public bool IsSending => Status == "sending…";
     public string Status
     {
         get => _status;
-        set => SetProperty(ref _status, value);
+        set
+        {
+            if (SetProperty(ref _status, value))
+            {
+                OnPropertyChanged(nameof(IsDelivered));
+                OnPropertyChanged(nameof(IsSending));
+            }
+        }
     }
 
     public void SetFileState(bool isAvailable, string? localFilePath, FileTransferStatus? transferStatus)

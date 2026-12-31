@@ -857,12 +857,12 @@
                                Opacity="0.75" />
 
                     <Button Grid.Column="1"
-                            Content="Cancel"
-                            Click="CloseWindow_Click" />
-
-                    <Button Grid.Column="2"
                             Content="Save"
                             Command="{Binding SaveAllCommand}" />
+                    
+                    <Button Grid.Column="2"
+                            Content="Cancel"
+                            Click="CloseWindow_Click" />
                 </Grid>
             </Border>
 

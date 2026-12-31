@@ -107,7 +107,7 @@ public partial class MainViewModel : ViewModelBase
 
     public bool CanType => HasSelectedContact && !IsSyncing;
     public bool HasSelectedContact => SelectedContact is not null;
-    public bool IsRightPanelVisible => HasSelectedContact && IsRightPanelOpen;
+    public bool IsRightPanelVisible => HasSelectedContact && IsRightPanelOpen && !IsSearchOpen;
     public string ChatTitle => SelectedContact?.DisplayName ?? "Select a contact";
 
     public string DisplayedContactId => SelectedContact is null ? "" : IsContactIdRevealed ? SelectedContact.UserId : MaskedIdText;
@@ -159,6 +159,7 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSearchPanelVisible))]
+    [NotifyPropertyChangedFor(nameof(IsRightPanelVisible))]
     private bool _isSearchOpen;
 
     public bool IsSearchPanelVisible => HasSelectedContact && IsSearchOpen;
@@ -633,6 +634,7 @@ public partial class MainViewModel : ViewModelBase
             SetIsViewingLatest(false);
         }
 
+        RefreshDateMarkers();
         return true;
     }
 
@@ -670,6 +672,7 @@ public partial class MainViewModel : ViewModelBase
             SetHasOlderMessages(true);
         }
 
+        RefreshDateMarkers();
         return true;
     }
 
@@ -723,6 +726,7 @@ public partial class MainViewModel : ViewModelBase
         foreach (var message in page)
             Messages.Add(ToItem(message, undelivered));
 
+        RefreshDateMarkers();
         SetHasOlderMessages(page.Count == MessagesPerPage);
     }
 
@@ -730,7 +734,7 @@ public partial class MainViewModel : ViewModelBase
     {
         var mine = message.SenderId == _chat!.UserId;
         var status = !mine ? "" : undelivered.Contains(message.Id) ? "sending…" : "delivered";
-        var item = new ChatItem(message, message.SentAt.ToLocalTime().ToString("dd MMM HH:mm"), mine, status);
+        var item = new ChatItem(message, message.SentAt.ToLocalTime().ToString("HH:mm"), mine, status);
 
         if (item.Attachment is { } file)
         {
@@ -763,6 +767,7 @@ public partial class MainViewModel : ViewModelBase
             else
                 Messages.Add(ToItem(message, new HashSet<Guid> { message.Id }));
             
+            RefreshDateMarkers();
             DraftText = "";
             SendError = "";
         }
@@ -786,6 +791,7 @@ public partial class MainViewModel : ViewModelBase
 
             if (Messages.Any(i => i.Id == message.Id)) return;
             Messages.Add(ToItem(message, new HashSet<Guid>()));
+            RefreshDateMarkers();
         });
     }
 
@@ -825,6 +831,7 @@ public partial class MainViewModel : ViewModelBase
                     Messages.Add(ToItem(message, new HashSet<Guid> { message.Id }));
             }
 
+            RefreshDateMarkers();
             SendError = "";
         }
         catch (Exception ex)
@@ -998,15 +1005,13 @@ public partial class MainViewModel : ViewModelBase
             foreach (var hit in result.Hits)
             {
                 var senderName = hit.SenderId == MyId ? myName : contactName;
-                SearchResults.Add(new SearchHitItem(hit, senderName, query));
+                SearchResults.Add(new SearchHitItem(hit, senderName, query, hit.SenderId == MyId));
             }
 
             SearchHasMore = result.HasMore;
             _searchNextCursor = result.Hits.Count > 0 ? result.Hits[^1].Cursor : null;
             SearchStatusText = SearchResults.Count == 0
-                ? "No results"
-                : SearchHasMore
-                    ? $"{SearchResults.Count}+ results"
+                ? "No results" : SearchHasMore ? $"{SearchResults.Count}+ results"
                     : SearchResults.Count == 1 ? "1 result" : $"{SearchResults.Count} results";
         }
         catch (OperationCanceledException)
@@ -1048,6 +1053,7 @@ public partial class MainViewModel : ViewModelBase
         SearchNotice = "";
         for (var i = 0; i < SearchResults.Count; i++)
             SearchResults[i].IsActive = SearchResults[i].Id == hit.Id;
+        
         _activeSearchIndex = SearchResults.IndexOf(hit);
 
         ClearHighlight();
@@ -1060,7 +1066,8 @@ public partial class MainViewModel : ViewModelBase
             Messages.Add(item);
             if (message.Id == hit.Id) targetItem = item;
         }
-
+        
+        RefreshDateMarkers();
         SetHasOlderMessages(window.HasOlder);
         SetHasNewerMessages(window.HasNewer);
         SetIsViewingLatest(!window.HasNewer);
@@ -1111,6 +1118,18 @@ public partial class MainViewModel : ViewModelBase
         {
             _highlightedItem.IsHighlighted = false;
             _highlightedItem = null;
+        }
+    }
+    
+    private void RefreshDateMarkers()
+    {
+        DateTime? previousDate = null;
+
+        foreach (var item in Messages)
+        {
+            var date = item.Message.SentAt.ToLocalTime().Date;
+            item.IsDateMarkerVisible = previousDate != date;
+            previousDate = date;
         }
     }
 }

@@ -134,3 +134,23 @@ public sealed class BubbleBoxShadowConverter : IMultiValueConverter
         });
     }
 }
+
+public sealed class BubbleHeaderColumnConverter : IMultiValueConverter
+{
+    public object Convert(
+        IList<object?> values,
+        Type targetType,
+        object? parameter,
+        CultureInfo culture)
+    {
+        if (values.Count < 3 || values[0] is not bool isMine)
+            return 0;
+
+        var alignment = isMine ? values[1] : values[2];
+        var bubbleIsRightAligned = alignment is BubbleAlignment.Right;
+        var element = parameter?.ToString();
+        var placeOnRight = element == "Name" ? bubbleIsRightAligned : !bubbleIsRightAligned;
+
+        return placeOnRight ? 2 : 0;
+    }
+}
