@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
@@ -77,10 +78,13 @@ public sealed class AttachmentThumbnail : Image
     private static Bitmap DecodeThumbnail(string path, int width, int height)
     {
         using var stream = File.OpenRead(path);
+        var scale = Math.Min(1.0, Math.Min(480.0 / width, 360.0 / height));
 
-        // Choose the decode dimension that keeps the result within 320 × 240.
-        return (double)width / height > 4.0 / 3.0
-            ? Bitmap.DecodeToWidth(stream, 320) : Bitmap.DecodeToHeight(stream, 240);
+        if (scale >= 1.0)
+            return new Bitmap(stream);
+
+        var targetWidth = Math.Max(1, (int)Math.Floor(width * scale));
+        return Bitmap.DecodeToWidth(stream, targetWidth);
     }
 
     private void ReleaseBitmap()

@@ -237,7 +237,8 @@
                                     <Button Grid.Column="2" Classes="iconBtn"
                                             Command="{Binding OpenAddContactCommand}"
                                             ToolTip.Tip="Add contact">
-                                        <Image Source="{svg:SvgImage /Assets/user-round-plus.svg}" Width="18" Height="18" />
+                                        <Image Source="{svg:SvgImage /Assets/user-round-plus.svg}" Width="18"
+                                               Height="18" />
                                     </Button>
                                 </Grid>
 
@@ -461,7 +462,7 @@
                                         <Border Grid.Row="1"
                                                 Padding="10,4"
                                                 Margin="0,2"
-                                                MaxWidth="460"
+                                                MaxWidth="520"
                                                 PointerEntered="MessageRow_PointerEntered"
                                                 PointerExited="MessageRow_PointerExited">
 
@@ -551,10 +552,10 @@
                                                 </MultiBinding>
                                             </Border.BoxShadow>
 
-                                            <StackPanel Spacing="2">
+                                            <StackPanel Spacing="1">
                                                 <!-- Sender name -->
                                                 <Grid ColumnDefinitions="Auto,*,Auto"
-                                                      ColumnSpacing="5">
+                                                      ColumnSpacing="3">
                                                     <TextBlock FontSize="11"
                                                                FontWeight="SemiBold"
                                                                Opacity="0.75"
@@ -610,13 +611,13 @@
 
                                                 <!-- A valid attachment manifest displays as a file card. -->
                                                 <Border IsVisible="{Binding IsFile}"
-                                                        Padding="10"
+                                                        Padding="3, 5, 3, 0"
                                                         CornerRadius="8"
                                                         Background="#33202020">
-                                                    <StackPanel Spacing="6">
+                                                    <StackPanel Spacing="8">
                                                         <!-- Image Button -->
-                                                        <Border Width="320"
-                                                                Height="240"
+                                                        <Border MaxWidth="480"
+                                                                MaxHeight="360"
                                                                 IsVisible="{Binding IsImageAttachment}"
                                                                 CornerRadius="6"
                                                                 ClipToBounds="True"
@@ -640,8 +641,8 @@
                                                                         IsVisible="{Binding IsImagePreviewVisible}">
                                                                     <controls:AttachmentThumbnail
                                                                         FilePath="{Binding LocalFilePath}"
-                                                                        Width="320"
-                                                                        Height="240"
+                                                                        MaxWidth="480"
+                                                                        MaxHeight="360"
                                                                         Stretch="Uniform" />
                                                                 </Button>
                                                             </Grid>
@@ -655,30 +656,88 @@
                                                                 Cursor="Hand"
                                                                 Click="OpenAttachment_Click"
                                                                 IsEnabled="{Binding IsAvailable}">
-                                                            <StackPanel Spacing="6">
-                                                                <TextBlock Text="{Binding AttachmentDisplayName}"
-                                                                           FontWeight="Regular"
-                                                                           TextWrapping="Wrap" />
+                                                            <StackPanel Spacing="4">
+                                                                
+                                                                <!-- File name -->
+                                                                <Grid ColumnDefinitions="Auto,*,Auto"
+                                                                      ColumnSpacing="3">
+                                                                    <TextBlock Text="{Binding AttachmentDisplayName}"
+                                                                               FontWeight="Regular"
+                                                                               TextWrapping="Wrap">
+                                                                        <Grid.Column>
+                                                                            <MultiBinding
+                                                                                Converter="{StaticResource BubbleHeaderColumnConverter}"
+                                                                                ConverterParameter="Name">
+                                                                                <Binding Path="IsMine" />
+                                                                                <Binding
+                                                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
+                                                                                <Binding
+                                                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment" />
+                                                                            </MultiBinding>
+                                                                        </Grid.Column>
+                                                                    </TextBlock>
 
-                                                                <TextBlock Text="{Binding FileSizeText}"
-                                                                           FontSize="11"
-                                                                           Opacity="0.7" />
+                                                                    <TextBlock Text="{Binding FileSizeText}"
+                                                                               FontSize="11"
+                                                                               Opacity="0.7"
+                                                                               VerticalAlignment="Center">
+                                                                        <Grid.Column>
+                                                                            <MultiBinding
+                                                                                Converter="{StaticResource BubbleHeaderColumnConverter}"
+                                                                                ConverterParameter="Time">
+                                                                                <Binding Path="IsMine" />
+                                                                                <Binding
+                                                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
+                                                                                <Binding
+                                                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment" />
+                                                                            </MultiBinding>
+                                                                        </Grid.Column>
+                                                                    </TextBlock>
+                                                                </Grid>
 
-                                                                <ProgressBar Value="{Binding TransferPercent}"
-                                                                             Maximum="100"
-                                                                             IsVisible="{Binding IsDownloading}" />
+                                                                <!-- Progress -->
+                                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                                    <ProgressBar Width="140"
+                                                                            Value="{Binding TransferPercent}"
+                                                                            Maximum="100"
+                                                                            IsVisible="{Binding IsDownloading}">
+                                                                        <Grid.Column>
+                                                                            <MultiBinding
+                                                                                Converter="{StaticResource BubbleHeaderColumnConverter}"
+                                                                                ConverterParameter="Name">
+                                                                                <Binding Path="IsMine" />
+                                                                                <Binding
+                                                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
+                                                                                <Binding
+                                                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment" />
+                                                                            </MultiBinding>
+                                                                        </Grid.Column>
+                                                                    </ProgressBar>
+                                                                </Grid>
 
-                                                                <TextBlock Text="{Binding TransferError}"
-                                                                           Foreground="OrangeRed"
-                                                                           TextWrapping="Wrap"
-                                                                           IsVisible="{Binding HasTransferError}" />
+                                                                <!-- Error -->
+                                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                                    <TextBlock Text="{Binding TransferError}"
+                                                                               Foreground="OrangeRed"
+                                                                               MaxWidth="200"
+                                                                               TextWrapping="Wrap"
+                                                                               IsVisible="{Binding HasTransferError}">
+                                                                        <Grid.Column>
+                                                                            <MultiBinding
+                                                                                Converter="{StaticResource BubbleHeaderColumnConverter}"
+                                                                                ConverterParameter="Name">
+                                                                                <Binding Path="IsMine" />
+                                                                                <Binding
+                                                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
+                                                                                <Binding
+                                                                                    Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment" />
+                                                                            </MultiBinding>
+                                                                        </Grid.Column>
+                                                                    </TextBlock>
+                                                                </Grid>
                                                             </StackPanel>
                                                         </Button>
 
-                                                        <Button Content="{Binding AttachmentActionText}"
-                                                                IsVisible="{Binding IsFile}"
-                                                                IsEnabled="{Binding IsDownloadEnabled}"
-                                                                Click="AttachmentAction_Click" />
                                                     </StackPanel>
                                                 </Border>
 
@@ -695,21 +754,12 @@
                                             </StackPanel>
                                         </Border>
 
-                                        <!-- Message Copy Button -->
-                                        <Button Grid.Row="1"
-                                                Classes="messageCopy"
-                                                Padding="6"
-                                                Margin="8,0"
-                                                Width="20"
-                                                Height="20"
-                                                Background="Transparent"
-                                                BorderThickness="0"
-                                                VerticalAlignment="Center"
-                                                ToolTip.Tip="Copy message"
-                                                IsVisible="{Binding IsCopyButtonVisible}"
-                                                Click="CopyMessage_Click"
-                                                PointerEntered="MessageRow_PointerEntered"
-                                                PointerExited="MessageRow_PointerExited">
+                                        <!-- Copy / Download Button -->
+                                        <StackPanel Grid.Row="1"
+                                                    Orientation="Horizontal"
+                                                    Spacing="4"
+                                                    Margin="8,0"
+                                                    VerticalAlignment="Center">
                                             <Grid.Column>
                                                 <MultiBinding Converter="{StaticResource BubbleCopyColumnConverter}"
                                                               ConverterParameter="Copy">
@@ -721,10 +771,49 @@
                                                 </MultiBinding>
                                             </Grid.Column>
 
-                                            <Image Source="{svg:SvgImage /Assets/copy.svg}"
-                                                   Width="16"
-                                                   Height="16" />
-                                        </Button>
+                                            <!-- Copy button -->
+                                            <Button Classes="messageCopy"
+                                                    Padding="6"
+                                                    Width="28"
+                                                    Height="28"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    VerticalAlignment="Center"
+                                                    ToolTip.Tip="Copy message"
+                                                    IsVisible="{Binding IsCopyButtonVisible}"
+                                                    Click="CopyMessage_Click"
+                                                    PointerEntered="MessageRow_PointerEntered"
+                                                    PointerExited="MessageRow_PointerExited">
+                                                <Image Source="{svg:SvgImage /Assets/copy.svg}"
+                                                       Width="16"
+                                                       Height="16" />
+                                            </Button>
+
+                                            <!-- Download button -->
+                                            <Button Classes="messageCopy"
+                                                    Padding="6"
+                                                    Width="28"
+                                                    Height="28"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    VerticalAlignment="Center"
+                                                    ToolTip.Tip="{Binding AttachmentActionText}"
+                                                    IsVisible="{Binding IsFile}"
+                                                    IsEnabled="{Binding IsDownloadEnabled}"
+                                                    Click="AttachmentAction_Click">
+                                                <Panel>
+                                                    <Image Source="{svg:SvgImage /Assets/arrow-down.svg}"
+                                                           Width="16"
+                                                           Height="16"
+                                                           IsVisible="{Binding IsNotRetryAction}" />
+
+                                                    <Image Source="{svg:SvgImage /Assets/rotate-ccw.svg}"
+                                                           Width="16"
+                                                           Height="16"
+                                                           IsVisible="{Binding HasTransferError}" />
+                                                </Panel>
+                                            </Button>
+                                        </StackPanel>
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -1007,132 +1096,141 @@
                                        IsVisible="{Binding SearchNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         </StackPanel>
 
-                        <!-- Results list -->
+                        <!-- Search Results list -->
                         <ScrollViewer Grid.Row="3" Padding="12,4">
                             <ItemsControl ItemsSource="{Binding SearchResults}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:SearchHitItem">
-
-
                                         <Border Classes="searchCard"
                                                 Padding="0">
-                                            <Border Padding="10,8"
-                                                    MaxWidth="220">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="{Binding DateMarkerText}"
+                                                           IsVisible="{Binding IsDateMarkerVisible}"
+                                                           HorizontalAlignment="Center"
+                                                           Margin="0,8,0,2"
+                                                           FontSize="14"
+                                                           FontWeight="Bold"
+                                                           Opacity="0.9" />
 
-                                                <Border.HorizontalAlignment>
-                                                    <MultiBinding Converter="{StaticResource BubbleAlignmentConverter}">
-                                                        <Binding Path="IsMine" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment" />
-                                                    </MultiBinding>
-                                                </Border.HorizontalAlignment>
+                                                <Border Padding="10,8"
+                                                        MaxWidth="220">
 
-                                                <Border.Background>
-                                                    <MultiBinding Converter="{StaticResource BubbleBrushConverter}">
-                                                        <Binding Path="IsMine" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.BackgroundColor" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.Opacity" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BackgroundColor" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Opacity" />
-                                                    </MultiBinding>
-                                                </Border.Background>
+                                                    <Border.HorizontalAlignment>
+                                                        <MultiBinding
+                                                            Converter="{StaticResource BubbleAlignmentConverter}">
+                                                            <Binding Path="IsMine" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.Alignment" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Alignment" />
+                                                        </MultiBinding>
+                                                    </Border.HorizontalAlignment>
 
-                                                <Border.BorderBrush>
-                                                    <MultiBinding
-                                                        Converter="{StaticResource BubbleBorderBrushConverter}">
-                                                        <Binding Path="IsMine" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.BorderColor" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BorderColor" />
-                                                    </MultiBinding>
-                                                </Border.BorderBrush>
+                                                    <Border.Background>
+                                                        <MultiBinding Converter="{StaticResource BubbleBrushConverter}">
+                                                            <Binding Path="IsMine" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.BackgroundColor" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.Opacity" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BackgroundColor" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.Opacity" />
+                                                        </MultiBinding>
+                                                    </Border.Background>
 
-                                                <Border.BorderThickness>
-                                                    <MultiBinding
-                                                        Converter="{StaticResource BubbleBorderThicknessConverter}">
-                                                        <Binding Path="IsMine" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.BorderThickness" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BorderThickness" />
-                                                    </MultiBinding>
-                                                </Border.BorderThickness>
+                                                    <Border.BorderBrush>
+                                                        <MultiBinding
+                                                            Converter="{StaticResource BubbleBorderBrushConverter}">
+                                                            <Binding Path="IsMine" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.BorderColor" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BorderColor" />
+                                                        </MultiBinding>
+                                                    </Border.BorderBrush>
 
-                                                <Border.CornerRadius>
-                                                    <MultiBinding
-                                                        Converter="{StaticResource BubbleCornerRadiusConverter}">
-                                                        <Binding Path="IsMine" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.CornerRadius" />
-                                                        <Binding
-                                                            Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.CornerRadius" />
-                                                    </MultiBinding>
-                                                </Border.CornerRadius>
+                                                    <Border.BorderThickness>
+                                                        <MultiBinding
+                                                            Converter="{StaticResource BubbleBorderThicknessConverter}">
+                                                            <Binding Path="IsMine" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.BorderThickness" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.BorderThickness" />
+                                                        </MultiBinding>
+                                                    </Border.BorderThickness>
 
-                                                <StackPanel Spacing="6">
-                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                                        <TextBlock Grid.Column="0"
-                                                                   Text="{Binding SenderName}"
-                                                                   FontWeight="SemiBold"
-                                                                   FontSize="12"
-                                                                   TextTrimming="CharacterEllipsis" />
+                                                    <Border.CornerRadius>
+                                                        <MultiBinding
+                                                            Converter="{StaticResource BubbleCornerRadiusConverter}">
+                                                            <Binding Path="IsMine" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.SenderBubble.CornerRadius" />
+                                                            <Binding
+                                                                Path="$parent[ItemsControl].((vm:MainViewModel)DataContext).Theme.ReceiverBubble.CornerRadius" />
+                                                        </MultiBinding>
+                                                    </Border.CornerRadius>
 
-                                                        <TextBlock Grid.Column="1"
-                                                                   Text="{Binding DateText}"
-                                                                   FontSize="10"
-                                                                   Opacity="0.65"
-                                                                   VerticalAlignment="Center" />
-                                                    </Grid>
-
-                                                    <!-- Text snippet -->
-                                                    <TextBlock Text="{Binding Snippet}"
-                                                               IsVisible="{Binding IsText}"
-                                                               FontSize="12"
-                                                               Opacity="0.9"
-                                                               TextWrapping="Wrap" />
-
-                                                    <!-- File card -->
-                                                    <Grid ColumnDefinitions="Auto,*"
-                                                          ColumnSpacing="8"
-                                                          IsVisible="{Binding IsFile}">
-
-                                                        <PathIcon Grid.Column="0"
-                                                                  Width="18"
-                                                                  Height="18"
-                                                                  Opacity="0.85"
-                                                                  VerticalAlignment="Center"
-                                                                  Data="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z" />
-
-                                                        <StackPanel Grid.Column="1" Spacing="1">
-                                                            <TextBlock Text="{Binding FileDisplayName}"
+                                                    <StackPanel Spacing="6">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                            <TextBlock Grid.Column="0"
+                                                                       Text="{Binding SenderName}"
+                                                                       FontWeight="SemiBold"
                                                                        FontSize="12"
-                                                                       FontWeight="Medium"
                                                                        TextTrimming="CharacterEllipsis" />
 
-                                                            <TextBlock Text="{Binding FileSizeText}"
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding DateText}"
                                                                        FontSize="10"
-                                                                       Opacity="0.65" />
-                                                        </StackPanel>
-                                                    </Grid>
+                                                                       Opacity="0.65"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
 
-                                                    <Button Content="Jump"
-                                                            HorizontalAlignment="Right"
-                                                            Padding="10,4"
-                                                            FontSize="11"
-                                                            CornerRadius="6"
-                                                            Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).JumpToSearchHitCommand}"
-                                                            CommandParameter="{Binding}" />
-                                                </StackPanel>
-                                            </Border>
+                                                        <!-- Text snippet -->
+                                                        <TextBlock Text="{Binding Snippet}"
+                                                                   IsVisible="{Binding IsText}"
+                                                                   FontSize="12"
+                                                                   Opacity="0.9"
+                                                                   TextWrapping="Wrap" />
+
+                                                        <!-- File card -->
+                                                        <Grid ColumnDefinitions="Auto,*"
+                                                              ColumnSpacing="8"
+                                                              IsVisible="{Binding IsFile}">
+
+                                                            <PathIcon Grid.Column="0"
+                                                                      Width="18"
+                                                                      Height="18"
+                                                                      Opacity="0.85"
+                                                                      VerticalAlignment="Center"
+                                                                      Data="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z" />
+
+                                                            <StackPanel Grid.Column="1" Spacing="1">
+                                                                <TextBlock Text="{Binding FileDisplayName}"
+                                                                           FontSize="12"
+                                                                           FontWeight="Medium"
+                                                                           TextTrimming="CharacterEllipsis" />
+
+                                                                <TextBlock Text="{Binding FileSizeText}"
+                                                                           FontSize="10"
+                                                                           Opacity="0.65" />
+                                                            </StackPanel>
+                                                        </Grid>
+
+                                                        <Button Content="Jump"
+                                                                HorizontalAlignment="Right"
+                                                                Padding="10,4"
+                                                                FontSize="11"
+                                                                CornerRadius="6"
+                                                                Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).JumpToSearchHitCommand}"
+                                                                CommandParameter="{Binding}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
                                         </Border>
-                                        
+
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

@@ -1005,7 +1005,10 @@ public partial class MainViewModel : ViewModelBase
             foreach (var hit in result.Hits)
             {
                 var senderName = hit.SenderId == MyId ? myName : contactName;
-                SearchResults.Add(new SearchHitItem(hit, senderName, query, hit.SenderId == MyId));
+                var localDate = hit.Cursor.SentAt.ToLocalTime().Date;
+                var showDateMarker = SearchResults.Count == 0 || SearchResults[^1].LocalDate != localDate;
+
+                SearchResults.Add(new SearchHitItem(hit, senderName, query, hit.SenderId == MyId, showDateMarker));
             }
 
             SearchHasMore = result.HasMore;

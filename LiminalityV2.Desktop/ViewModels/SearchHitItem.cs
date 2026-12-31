@@ -9,12 +9,16 @@ public sealed class SearchHitItem : ObservableObject
 {
     private bool _isActive;
 
-    public SearchHitItem(MessageSearchHit hit, string senderName, string query, bool isMine)
+    public SearchHitItem(MessageSearchHit hit, string senderName, string query, bool isMine, bool isDateMarkerVisible)
     {
         Id = hit.Id;
         Cursor = hit.Cursor;
         SenderName = senderName;
         IsMine = isMine;
+
+        LocalDate = hit.Cursor.SentAt.ToLocalTime().Date;
+        DateMarkerText = $"— {LocalDate:dd MMM} —";
+        IsDateMarkerVisible = isDateMarkerVisible;
         DateText = hit.Cursor.SentAt.ToLocalTime().ToString("HH:mm");
         IsFile = hit.Kind == MessageKind.File;
         IsText = !IsFile;
@@ -37,6 +41,9 @@ public sealed class SearchHitItem : ObservableObject
     public MessageCursor Cursor { get; }
     public string SenderName { get; }
     public bool IsMine { get; }
+    public DateTime LocalDate { get; }
+    public string DateMarkerText { get; }
+    public bool IsDateMarkerVisible { get; }
     public string DateText { get; }
     public bool IsFile { get; }
     public bool IsText { get; }

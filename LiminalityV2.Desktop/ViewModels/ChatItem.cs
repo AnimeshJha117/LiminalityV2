@@ -62,6 +62,7 @@ public sealed class ChatItem : ObservableObject
 
     private bool _isCopyButtonVisible;
     private bool _isHighlighted;
+    public bool IsNotRetryAction => !HasTransferError;
 
     public bool IsHighlighted
     {
@@ -115,6 +116,7 @@ public sealed class ChatItem : ObservableObject
         OnPropertyChanged(nameof(TransferError));
         OnPropertyChanged(nameof(HasTransferError));
         OnPropertyChanged(nameof(AttachmentActionText));
+        OnPropertyChanged(nameof(IsNotRetryAction));
     }
 
     private static string FormatSize(long bytes)
