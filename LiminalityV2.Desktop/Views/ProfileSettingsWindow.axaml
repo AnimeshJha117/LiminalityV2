@@ -6,6 +6,10 @@
         x:Class="LiminalityV2.Desktop.Views.ProfileSettingsWindow"
         x:DataType="vm:ProfileSettingsViewModel"
         Title="Profile &amp; Settings"
+        FontFamily="{Binding Main.Theme.AppFontFamily,
+        Converter={StaticResource FontFamilyConverter}}"
+        Foreground="{Binding Main.Theme.OtherTextColor,
+        Converter={StaticResource ColorBrushConverter}}"
         Width="760" Height="600"
         MinWidth="680" MinHeight="500"
         WindowStartupLocation="CenterOwner"
@@ -39,6 +43,11 @@
         <Style Selector="ScrollBar">
             <Setter Property="ShowDelay" Value="0" />
             <Setter Property="HideDelay" Value="0:0:0.10" />
+        </Style>
+        <Style Selector="TabItem">
+            <Setter Property="Foreground"
+                    Value="{Binding Main.Theme.OtherTextColor,
+                    Converter={StaticResource ColorBrushConverter}}" />
         </Style>
     </Window.Styles>
 
@@ -212,6 +221,42 @@
                                            FontSize="12" />
                             </Grid>
 
+                            <Separator />
+
+                            <TextBlock Text="Appearance"
+                                       FontSize="16"
+                                       FontWeight="Regular" />
+
+                            <Grid ColumnDefinitions="130,*" ColumnSpacing="10">
+                                <TextBlock Grid.Column="0"
+                                           Text="App font"
+                                           VerticalAlignment="Center" />
+
+                                <AutoCompleteBox Grid.Column="1"
+                                                 ItemsSource="{Binding AvailableFontFamilies}"
+                                                 Text="{Binding Main.Theme.AppFontFamily, Mode=TwoWay}"
+                                                 FilterMode="Contains"
+                                                 IsTextCompletionEnabled="False" />
+                            </Grid>
+
+                            <Grid ColumnDefinitions="130,*,44" ColumnSpacing="10">
+                                <TextBlock Grid.Column="0"
+                                           Text="Font size"
+                                           VerticalAlignment="Center" />
+
+                                <Slider Grid.Column="1"
+                                        Minimum="-4"
+                                        Maximum="8"
+                                        TickFrequency="1"
+                                        Value="{Binding Main.Theme.TextSizeAdjustment}" />
+
+                                <TextBlock Grid.Column="2"
+                                           Text="{Binding Main.Theme.TextSizeAdjustment, StringFormat={}{0:0} pt}"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Right"
+                                           FontSize="12" />
+                            </Grid>
+
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
@@ -250,6 +295,21 @@
                                        TextWrapping="Wrap" />
 
                             <Separator />
+                            
+                            <TextBlock Grid.Column="0" Text="Your name color" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="1"
+                                     Text="{Binding Main.Theme.UserNameColor, UpdateSourceTrigger=LostFocus}"
+                                     PlaceholderText="#FFFFFFFF" />
+                            
+                            <TextBlock Grid.Column="0" Text="Your name color" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="1"
+                                     Text="{Binding Main.Theme.ContactNameColor, UpdateSourceTrigger=LostFocus}"
+                                     PlaceholderText="#FFFFFFFF" />
+                            
+                            <TextBlock Grid.Column="0" Text="Your name color" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="1"
+                                     Text="{Binding Main.Theme.OtherTextColor, UpdateSourceTrigger=LostFocus}"
+                                     PlaceholderText="#FFFFFFFF" />
 
                         </StackPanel>
                     </ScrollViewer>
@@ -275,7 +335,7 @@
                                        TextTrimming="CharacterEllipsis" />
 
                             <Grid ColumnDefinitions="130,*"
-                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto, Auto, Auto, Auto"
                                   ColumnSpacing="10"
                                   RowSpacing="10">
 
@@ -373,10 +433,18 @@
                                 </Grid>
 
                                 <TextBlock Grid.Row="6" Grid.Column="0"
+                                           Text="Left panel color"
+                                           VerticalAlignment="Center" />
+
+                                <TextBox Grid.Row="6" Grid.Column="1"
+                                         Text="{Binding Main.Theme.Background.LeftPanelColor}"
+                                         PlaceholderText="#808080" />
+
+                                <TextBlock Grid.Row="7" Grid.Column="0"
                                            Text="Right panel opacity"
                                            VerticalAlignment="Center" />
 
-                                <Grid Grid.Row="6" Grid.Column="1"
+                                <Grid Grid.Row="7" Grid.Column="1"
                                       ColumnDefinitions="*,44"
                                       ColumnSpacing="8">
                                     <Slider Grid.Column="0"
@@ -390,6 +458,73 @@
                                                HorizontalAlignment="Right"
                                                FontSize="12" />
                                 </Grid>
+
+                                <TextBlock Grid.Row="8" Grid.Column="0"
+                                           Text="Right panel color"
+                                           VerticalAlignment="Center" />
+
+                                <TextBox Grid.Row="8" Grid.Column="1"
+                                         Text="{Binding Main.Theme.Background.RightPanelColor}"
+                                         PlaceholderText="#808080" />
+
+                                <TextBlock Grid.Row="9" Grid.Column="0"
+                                           Text="Search panel color"
+                                           VerticalAlignment="Center" />
+
+                                <TextBlock Grid.Row="10" Grid.Column="0"
+                                           Text="Left panel blur"
+                                           VerticalAlignment="Center" />
+
+                                <Grid Grid.Row="10" Grid.Column="1"
+                                      ColumnDefinitions="*,44"
+                                      ColumnSpacing="8">
+                                    <Slider Grid.Column="0"
+                                            Minimum="0" Maximum="30" TickFrequency="1"
+                                            Value="{Binding Main.Theme.Background.LeftPanelBlurRadius}" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding Main.Theme.Background.LeftPanelBlurRadius, StringFormat={}{0:0}}"
+                                               VerticalAlignment="Center"
+                                               HorizontalAlignment="Right"
+                                               FontSize="12" />
+                                </Grid>
+
+                                <TextBlock Grid.Row="11" Grid.Column="0"
+                                           Text="Right panel blur"
+                                           VerticalAlignment="Center" />
+
+                                <Grid Grid.Row="11" Grid.Column="1"
+                                      ColumnDefinitions="*,44"
+                                      ColumnSpacing="8">
+                                    <Slider Grid.Column="0"
+                                            Minimum="0" Maximum="30" TickFrequency="1"
+                                            Value="{Binding Main.Theme.Background.RightPanelBlurRadius}" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding Main.Theme.Background.RightPanelBlurRadius, StringFormat={}{0:0}}"
+                                               VerticalAlignment="Center"
+                                               HorizontalAlignment="Right"
+                                               FontSize="12" />
+                                </Grid>
+
+                                <TextBlock Grid.Row="12" Grid.Column="0"
+                                           Text="Search panel blur"
+                                           VerticalAlignment="Center" />
+
+                                <Grid Grid.Row="12" Grid.Column="1"
+                                      ColumnDefinitions="*,44"
+                                      ColumnSpacing="8">
+                                    <Slider Grid.Column="0"
+                                            Minimum="0" Maximum="30" TickFrequency="1"
+                                            Value="{Binding Main.Theme.Background.SearchPanelBlurRadius}" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding Main.Theme.Background.SearchPanelBlurRadius, StringFormat={}{0:0}}"
+                                               VerticalAlignment="Center"
+                                               HorizontalAlignment="Right"
+                                               FontSize="12" />
+                                </Grid>
+
+                                <TextBox Grid.Row="9" Grid.Column="1"
+                                         Text="{Binding Main.Theme.Background.SearchPanelColor}"
+                                         PlaceholderText="#EB1B1F27" />
 
                             </Grid>
                         </StackPanel>
@@ -408,7 +543,7 @@
                                 <StackPanel Spacing="10" Margin="0,6,0,0">
 
                                     <Grid ColumnDefinitions="130,*"
-                                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto, Auto"
                                           ColumnSpacing="10"
                                           RowSpacing="8">
 
@@ -498,6 +633,23 @@
                                                   Grid.ColumnSpan="2"
                                                   Content="Box shadow"
                                                   IsChecked="{Binding Main.Theme.SenderBubble.ShadowEnabled}" />
+
+                                        <TextBlock Grid.Row="7" Grid.Column="0"
+                                                   Text="Blur"
+                                                   VerticalAlignment="Center" />
+
+                                        <Grid Grid.Row="7" Grid.Column="1"
+                                              ColumnDefinitions="*,44"
+                                              ColumnSpacing="8">
+                                            <Slider Grid.Column="0"
+                                                    Minimum="0" Maximum="30" TickFrequency="1"
+                                                    Value="{Binding Main.Theme.SenderBubble.BackdropBlurRadius}" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding Main.Theme.SenderBubble.BackdropBlurRadius, StringFormat={}{0:0}}"
+                                                       VerticalAlignment="Center"
+                                                       HorizontalAlignment="Right"
+                                                       FontSize="12" />
+                                        </Grid>
 
                                     </Grid>
 
@@ -618,7 +770,7 @@
                                 <StackPanel Spacing="10" Margin="0,6,0,0">
 
                                     <Grid ColumnDefinitions="130,*"
-                                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto, Auto"
                                           ColumnSpacing="10"
                                           RowSpacing="8">
 
@@ -708,6 +860,23 @@
                                                   Grid.ColumnSpan="2"
                                                   Content="Box shadow"
                                                   IsChecked="{Binding Main.Theme.ReceiverBubble.ShadowEnabled}" />
+
+                                        <TextBlock Grid.Row="7" Grid.Column="0"
+                                                   Text="Blur"
+                                                   VerticalAlignment="Center" />
+
+                                        <Grid Grid.Row="7" Grid.Column="1"
+                                              ColumnDefinitions="*,44"
+                                              ColumnSpacing="8">
+                                            <Slider Grid.Column="0"
+                                                    Minimum="0" Maximum="30" TickFrequency="1"
+                                                    Value="{Binding Main.Theme.ReceiverBubble.BackdropBlurRadius}" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding Main.Theme.ReceiverBubble.BackdropBlurRadius, StringFormat={}{0:0}}"
+                                                       VerticalAlignment="Center"
+                                                       HorizontalAlignment="Right"
+                                                       FontSize="12" />
+                                        </Grid>
 
                                     </Grid>
 
@@ -845,7 +1014,7 @@
                 </TabItem>
 
             </TabControl>
-            
+
             <Border Grid.Row="2"
                     Padding="14,10"
                     BorderBrush="#22808080"
@@ -859,7 +1028,7 @@
                     <Button Grid.Column="1"
                             Content="Save"
                             Command="{Binding SaveAllCommand}" />
-                    
+
                     <Button Grid.Column="2"
                             Content="Cancel"
                             Click="CloseWindow_Click" />

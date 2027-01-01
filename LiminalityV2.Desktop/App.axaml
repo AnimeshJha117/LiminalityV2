@@ -2,8 +2,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="LiminalityV2.Desktop.App"
              xmlns:local="using:LiminalityV2.Desktop"
+             xmlns:conv="using:LiminalityV2.Desktop.Converters"
              RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+    <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <conv:FontFamilyConverter x:Key="FontFamilyConverter" />
+            <conv:FontSizeOffsetConverter x:Key="FontSizeOffsetConverter" />
+            <conv:ColorBrushConverter x:Key="ColorBrushConverter" />
+        </ResourceDictionary>
+    </Application.Resources>
 
     <Application.DataTemplates>
         <local:ViewLocator />

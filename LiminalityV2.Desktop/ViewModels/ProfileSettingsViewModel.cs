@@ -3,6 +3,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiminalityV2.Desktop.Models;
 using System.Text.Json;
+using System.Linq;
+using Avalonia.Media;
 
 namespace LiminalityV2.Desktop.ViewModels;
 
@@ -61,6 +63,13 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
     public BackgroundFitMode[] FitModes { get; } = Enum.GetValues<BackgroundFitMode>();
     public BubbleAlignment[] AlignmentModes { get; } = Enum.GetValues<BubbleAlignment>();
 
+    public string[] AvailableFontFamilies { get; } = FontManager.Current.SystemFonts
+        .Select(font => font.Name)
+        .Append("Inter")
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+        .ToArray();
+    
     public ProfileSettingsViewModel(MainViewModel main)
     {
         Main = main;

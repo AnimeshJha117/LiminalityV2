@@ -80,6 +80,20 @@ public sealed class BubbleBorderBrushConverter : IMultiValueConverter
     }
 }
 
+public sealed class BubbleUsernameBrushConverter : IMultiValueConverter
+{
+    public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values.Count < 3 || values[0] is not bool isMine)
+            return Brushes.Transparent;
+
+        var hex = (isMine ? values[1] : values[2]) as string;
+
+        return !string.IsNullOrWhiteSpace(hex)
+               && Color.TryParse(hex.Trim(), out var color) ? new SolidColorBrush(color) : Brushes.Transparent;
+    }
+}
+
 public sealed class BubbleBorderThicknessConverter : IMultiValueConverter
 {
     public static readonly BubbleBorderThicknessConverter Instance = new();
@@ -135,13 +149,21 @@ public sealed class BubbleBoxShadowConverter : IMultiValueConverter
     }
 }
 
+public sealed class BubbleBlurEffectConverter : IMultiValueConverter
+{
+    public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values.Count < 3 || values[0] is not bool isMine)
+            return null;
+
+        var radius = (isMine ? values[1] : values[2]) is double value ? Math.Clamp(value, 0.0, 30.0) : 0.0;
+        return radius > 0.1 ? new BlurEffect { Radius = radius } : null;
+    }
+}
+
 public sealed class BubbleHeaderColumnConverter : IMultiValueConverter
 {
-    public object Convert(
-        IList<object?> values,
-        Type targetType,
-        object? parameter,
-        CultureInfo culture)
+    public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
         if (values.Count < 3 || values[0] is not bool isMine)
             return 0;
