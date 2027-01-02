@@ -36,4 +36,11 @@ public sealed class ContactItem : ObservableObject
 
     public bool HasUnread => _unreadCount > 0;
     public string UnreadText => _unreadCount > 9 ? "9+" : _unreadCount.ToString();
+    
+    private string? _avatarPath;
+    public string? AvatarPath
+    {
+        get => _avatarPath;
+        set => SetProperty(ref _avatarPath, value);
+    }
 }

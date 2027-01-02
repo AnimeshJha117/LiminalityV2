@@ -5,6 +5,7 @@
     <ProjectReference Include="..\LiminalityV2.Crypto\LiminalityV2.Crypto.csproj" />
     <ProjectReference Include="..\LiminalityV2.Storage\LiminalityV2.Storage.csproj" />
     <ProjectReference Include="..\LiminalityV2.Network\LiminalityV2.Network.csproj" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
   </ItemGroup>
   
   <PropertyGroup>

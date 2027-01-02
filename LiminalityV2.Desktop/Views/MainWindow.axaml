@@ -288,16 +288,26 @@
                                               ToolTip.Tip="{Binding DisplayName}">
                                             <Grid Grid.Column="0" Width="36" Height="36" HorizontalAlignment="Center">
                                                 <Border CornerRadius="18"
-                                                        Background="{Binding UserId, Converter={StaticResource UserColorConverter}}">
-                                                    <TextBlock
-                                                        Text="{Binding DisplayName, Converter={StaticResource InitialsConverter}}"
-                                                        Foreground="White"
-                                                        FontWeight="SemiBold"
-                                                        FontSize="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).Theme.TextSizeAdjustment,
-                                                        Converter={StaticResource FontSizeOffsetConverter},
-                                                        ConverterParameter=13}"
-                                                        HorizontalAlignment="Center"
-                                                        VerticalAlignment="Center" />
+                                                        Background="{Binding UserId,
+                                                        Converter={StaticResource UserColorConverter}}"
+                                                        ClipToBounds="True">
+                                                    <!-- Avatar -->
+                                                    <Panel>
+                                                        <TextBlock
+                                                            Text="{Binding DisplayName, Converter={StaticResource InitialsConverter}}"
+                                                            IsVisible="{Binding AvatarPath, Converter={x:Static StringConverters.IsNullOrEmpty}}"
+                                                            Foreground="White"
+                                                            FontWeight="SemiBold"
+                                                            FontSize="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).Theme.TextSizeAdjustment,
+                                                            Converter={StaticResource FontSizeOffsetConverter},
+                                                            ConverterParameter=13}"
+                                                            HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center" />
+                                                        <Image
+                                                            Source="{Binding AvatarPath, Converter={StaticResource FileBitmapConverter}}"
+                                                            Stretch="UniformToFill" />
+                                                    </Panel>
+
                                                 </Border>
                                                 <Border IsVisible="{Binding HasUnread}"
                                                         Background="#E5484D"
@@ -379,7 +389,7 @@
                                                     Margin="10,0,0,0"
                                                     VerticalAlignment="Center"
                                                     IsVisible="{Binding IsLeftPanelExpanded}">
-                                            
+
                                             <TextBlock Text="{Binding UiState.DisplayName}"
                                                        FontWeight="SemiBold"
                                                        FontSize="{Binding Theme.TextSizeAdjustment,
@@ -623,9 +633,10 @@
                                                         MaxWidth="420"
                                                         TextWrapping="NoWrap"
                                                         TextTrimming="CharacterEllipsis">
-                                                        
+
                                                         <TextBlock.Foreground>
-                                                            <MultiBinding Converter="{StaticResource BubbleUsernameBrushConverter}">
+                                                            <MultiBinding
+                                                                Converter="{StaticResource BubbleUsernameBrushConverter}">
                                                                 <Binding Path="IsMine" />
                                                                 <Binding
                                                                     Path="$parent[ListBox].((vm:MainViewModel)DataContext).Theme.UserNameColor" />
@@ -724,7 +735,9 @@
                                                                         FilePath="{Binding LocalFilePath}"
                                                                         MaxWidth="480"
                                                                         MaxHeight="360"
-                                                                        Stretch="Uniform" />
+                                                                        Stretch="None"
+                                                                        HorizontalAlignment="Left"
+                                                                        VerticalAlignment="Top" />
                                                                 </Button>
                                                             </Grid>
                                                         </Border>
@@ -942,6 +955,13 @@
                             </Button>
                         </StackPanel>
 
+                        <TextBlock Text="{Binding AttachmentStatus}"
+                                   FontSize="11"
+                                   Opacity="0.7"
+                                   Margin="14,0,14,2"
+                                   IsVisible="{Binding AttachmentStatus,
+                                   Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
                         <TextBlock Grid.Row="1" Text="{Binding SendError}"
                                    Foreground="OrangeRed"
                                    TextWrapping="Wrap"
@@ -1036,17 +1056,23 @@
                                 <StackPanel Margin="16" Spacing="14">
                                     <Border Width="72" Height="72"
                                             CornerRadius="36"
+                                            ClipToBounds="True"
                                             Background="{Binding SelectedContact.UserId, Converter={StaticResource UserColorConverter}}"
                                             HorizontalAlignment="Center">
-                                        <TextBlock
-                                            Text="{Binding SelectedContact.DisplayName, Converter={StaticResource InitialsConverter}}"
-                                            Foreground="White"
-                                            FontWeight="Bold"
-                                            FontSize="{Binding Theme.TextSizeAdjustment,
-                                            Converter={StaticResource FontSizeOffsetConverter},
-                                            ConverterParameter=26}"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Center" />
+                                        <Panel>
+                                            <TextBlock
+                                                Text="{Binding SelectedContact.DisplayName, Converter={StaticResource InitialsConverter}}"
+                                                Foreground="White"
+                                                FontWeight="Bold"
+                                                FontSize="{Binding Theme.TextSizeAdjustment,
+                                                Converter={StaticResource FontSizeOffsetConverter},
+                                                ConverterParameter=26}"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center" />
+                                            <Image
+                                                Source="{Binding SelectedContactAvatarPath, Converter={StaticResource FileBitmapConverter}}"
+                                                Stretch="UniformToFill" />
+                                        </Panel>
                                     </Border>
 
                                     <!-- Contact name, with rename -->
@@ -1245,7 +1271,7 @@
                                         <Border Classes="searchCard"
                                                 Padding="0">
                                             <StackPanel Spacing="4">
-                                                
+
                                                 <TextBlock Text="{Binding DateMarkerText}"
                                                            IsVisible="{Binding IsDateMarkerVisible}"
                                                            HorizontalAlignment="Center"
@@ -1332,7 +1358,7 @@
 
                                                     <StackPanel Spacing="6">
                                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                                            
+
                                                             <TextBlock Grid.Column="0"
                                                                        Text="{Binding SenderName}"
                                                                        FontWeight="SemiBold"

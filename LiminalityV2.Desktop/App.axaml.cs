@@ -61,7 +61,7 @@ public partial class App : Application
         setupWindow.Close();
     }
 
-        private static void ShowMain(IClassicDesktopStyleApplicationLifetime desktop, string[] args, Identity identity, bool show)
+    private static void ShowMain(IClassicDesktopStyleApplicationLifetime desktop, string[] args, Identity identity, bool show)
     {
         var host = AppHost.Create(args, identity);
 
@@ -76,7 +76,12 @@ public partial class App : Application
             (main.DataContext as MainViewModel)?.OpenContact(contactId); // and jump to that chat
         });
 
-        var viewModel = new MainViewModel(host.Chat, host.ListenInfo, themeService, uiStateService, toasts);
+        var networkSettingsService = new NetworkSettingsService(host.DataDir);
+        var viewModel = new MainViewModel(host.Chat, host.ListenInfo, host.ActiveRelayAddress, themeService, uiStateService, toasts, networkSettingsService,
+            host.NetworkSettings,
+            host.RelayCommandLineOverride,
+            host.ListenCommandLineOverride);
+        
         sound.Volume = viewModel.UiState.NotificationVolumePercent / 100f;
 
         viewModel.UiState.PropertyChanged += (_, args) =>

@@ -61,11 +61,17 @@ public sealed class ChatService : IAsyncDisposable
 
     // Files up to this size download automatically. Larger ones wait for the user.
     public long AutoDownloadLimit { get; set; } = 8L * 1024 * 1024;
+    public const long MaxSourceImageSize = 256L * 1024 * 1024;
+    private readonly IImageOptimizer? _imageOptimizer;
 
     // Raised on a background thread when a download starts, progresses, finishes or fails.
     public event Action<FileTransferStatus>? FileTransferChanged;
+    private readonly AvatarStore? _avatars;
 
-    public ChatService(Identity identity, MessageStore messages, ContactStore contacts, int listenPort, IPAddress? bindAddress = null, TimeSpan? retryInterval = null, RelayEndpoint? relay = null, bool autoSync = true, TimeSpan? syncInterval = null, FileStore? files = null)
+    // (userId, localImagePathOrNull) — raised on background thread only when an avatar actually changes.
+    public event Action<string, string?>? AvatarChanged;
+
+    public ChatService(Identity identity, MessageStore messages, ContactStore contacts, int listenPort, IPAddress? bindAddress = null, TimeSpan? retryInterval = null, RelayEndpoint? relay = null, bool autoSync = true, TimeSpan? syncInterval = null, FileStore? files = null, IImageOptimizer? imageOptimizer = null, AvatarStore? avatars = null)
     {
         _relay = relay;
         _autoSync = autoSync;
@@ -74,6 +80,7 @@ public sealed class ChatService : IAsyncDisposable
         _messages = messages;
         _contacts = contacts;
         _retryInterval = retryInterval ?? TimeSpan.FromSeconds(30);
+        _imageOptimizer = imageOptimizer;
 
         var inbox = new NotifyingInbox(messages, OnLiveReceived);
         var receiver = new MessageReceiver(identity.UserId, new MessageSignatureVerifier(), inbox);
@@ -84,6 +91,10 @@ public sealed class ChatService : IAsyncDisposable
         _sync.Finished += OnSyncFinished;
         _listener.Sync = _sync;
 
+        _avatars = avatars;
+        if (_avatars is not null)
+            _listener.OnAvatarOffer = HandleAvatarOfferAsync;
+        
         _files = files;
         if (files is not null)
         {
@@ -212,9 +223,15 @@ public sealed class ChatService : IAsyncDisposable
         await source.CopyToAsync(target, ct);
     }
 
-    // Imports the file, then sends its manifest like any other message.
-    // Everything is checked before anything is copied.
-    public async Task<Message> SendFileAsync(string contactId, string path, CancellationToken ct = default)
+        // Imports the file (optimizing/stripping metadata first when enabled), then sends its manifest.
+    // Throws OperationCanceledException if cancelled or the user cancels the size confirmation dialog.
+    public async Task<Message> SendFileAsync(
+        string contactId,
+        string path,
+        CancellationToken ct = default,
+        ImageOptions? imageOptions = null,
+        Func<OptimizedImage, Task<ImageSendChoice>>? confirmSmallSavings = null,
+        Action<string>? onStatus = null)
     {
         var files = _files ?? throw new InvalidOperationException("File transfer is not enabled.");
         var contact = _contacts.Get(contactId) ?? throw new InvalidOperationException("Unknown contact.");
@@ -222,14 +239,74 @@ public sealed class ChatService : IAsyncDisposable
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException("The file was not found.", path);
         if (info.Length < 1) throw new ArgumentException("The file is empty.");
-        if (info.Length > FileAttachment.MaxSize)
-            throw new ArgumentException($"The file is larger than {FileAttachment.MaxSize / (1024 * 1024)} MB.");
+
+        var canOptimize = _imageOptimizer is not null && imageOptions is not null;
+        var preLimit = canOptimize ? MaxSourceImageSize : FileAttachment.MaxSize;
+        if (info.Length > preLimit)
+            throw new ArgumentException($"The file is larger than {preLimit / (1024 * 1024)} MB.");
         if (IsSyncing(contact.UserId))
             throw new InvalidOperationException("Syncing messages. Please try again in a moment.");
 
-        var stored = await files.ImportFileAsync(path, ct); // copies and hashes in one pass
-        var attachment = FileAttachment.Create(FileNames.Sanitize(info.Name), stored.Size, stored.Sha256);
-        return Send(contact.UserId, attachment.ToText());
+        OptimizedImage? optimized = null;
+        try
+        {
+            if (canOptimize)
+            {
+                onStatus?.Invoke("Preparing image…");
+                optimized = await _imageOptimizer!.TryOptimizeAsync(path, imageOptions!, ct);
+            }
+
+            var sendPath = path;
+            var sendName = FileNames.Sanitize(info.Name);
+            var sendSize = info.Length;
+            string? summary = null;
+
+            if (optimized is not null)
+            {
+                var choice = ImageSendChoice.SendOptimized;
+                if (imageOptions!.Mode == ImageSendMode.Optimized && !optimized.WasMeaningfullySmaller && confirmSmallSavings is not null)
+                    choice = await confirmSmallSavings(optimized);
+
+                if (choice == ImageSendChoice.Cancel)
+                    throw new OperationCanceledException(ct);
+
+                if (choice == ImageSendChoice.SendOptimized)
+                {
+                    sendPath = optimized.TempFilePath;
+                    sendName = optimized.FileName;
+                    sendSize = optimized.NewSize;
+                    if (optimized.NewSize < optimized.OriginalSize)
+                        summary = $"Optimized {FormatBytes(optimized.OriginalSize)} → {FormatBytes(optimized.NewSize)}";
+                }
+            }
+
+            if (sendSize > FileAttachment.MaxSize)
+                throw new ArgumentException($"The file is larger than {FileAttachment.MaxSize / (1024 * 1024)} MB.");
+
+            if (IsSyncing(contact.UserId))
+                throw new InvalidOperationException("Syncing messages. Please try again in a moment.");
+
+            var stored = await files.ImportFileAsync(sendPath, ct);
+            var attachment = FileAttachment.Create(sendName, stored.Size, stored.Sha256);
+            var message = Send(contact.UserId, attachment.ToText());
+            onStatus?.Invoke(summary ?? "");
+            return message;
+        }
+        finally
+        {
+            if (optimized is not null)
+            {
+                try { if (File.Exists(optimized.TempFilePath)) File.Delete(optimized.TempFilePath); }
+                catch { /* never mask the real error */ }
+            }
+        }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        var kb = bytes / 1024.0;
+        return kb < 1024 ? $"{kb:0.#} KB" : $"{kb / 1024.0:0.#} MB";
     }
 
     // Downloads the file a message refers to, from the other person in that conversation.
@@ -475,6 +552,7 @@ public sealed class ChatService : IAsyncDisposable
     {
         if (_autoSync) await SyncQuietlyAsync(contactId, ct);
         await MaintainQuietlyAsync(contactId, ct);
+        _ = PushAvatarQuietlyAsync(contactId, ct);
     }
 
     private async Task SyncQuietlyAsync(string contactId, CancellationToken ct)
@@ -575,7 +653,11 @@ public sealed class ChatService : IAsyncDisposable
     
     private void OnPeerAuthenticated(string peerId)
     {
-        try { _ = MaintainQuietlyAsync(peerId, _cts.Token); }
+        try
+        {
+            _ = MaintainQuietlyAsync(peerId, _cts.Token); 
+            _ = PushAvatarQuietlyAsync(peerId, _cts.Token);
+        }
         catch (ObjectDisposedException) { /* shutting down */ }
     }
 
@@ -665,5 +747,120 @@ public sealed class ChatService : IAsyncDisposable
             _lastMs = now;
             _report(bytes);
         }
+    }
+    
+        public string? GetAvatarPath(string userId) => _avatars?.GetImagePath(userId);
+
+    public void SetMyAvatar(string sourceImagePath)
+    {
+        var avatars = _avatars ?? throw new InvalidOperationException("Avatar storage is not enabled.");
+        var (bytes, sha256) = AvatarImageProcessor.NormalizeFile(sourceImagePath);
+        var updatedAt = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), (avatars.Get(_identity.UserId)?.UpdatedAtMs ?? -1) + 1);
+        var info = AvatarSigner.Create(_identity, sha256, updatedAt);
+
+        if (avatars.TrySave(info, bytes))
+        {
+            var storedPath = avatars.GetImagePath(_identity.UserId);
+            RaiseAvatarChanged(_identity.UserId, storedPath);
+            PushAvatarToAllContacts();
+        }
+    }
+
+    public void ClearMyAvatar()
+    {
+        var avatars = _avatars ?? throw new InvalidOperationException("Avatar storage is not enabled.");
+        var updatedAt = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), (avatars.Get(_identity.UserId)?.UpdatedAtMs ?? -1) + 1);
+        var info = AvatarSigner.Create(_identity, "", updatedAt);
+
+        if (avatars.TrySave(info, null))
+        {
+            RaiseAvatarChanged(_identity.UserId, null);
+            PushAvatarToAllContacts();
+        }
+    }
+
+    private void PushAvatarToAllContacts()
+    {
+        foreach (var contact in _contacts.GetAll())
+            _ = PushAvatarQuietlyAsync(contact.UserId, _cts.Token);
+    }
+
+    private async Task PushAvatarQuietlyAsync(string contactId, CancellationToken ct)
+    {
+        if (_avatars is null) return;
+        try
+        {
+            var myInfo = _avatars.Get(_identity.UserId);
+            if (myInfo is null) return;
+
+            var contact = _contacts.Get(contactId);
+            if (contact is null) return;
+
+            using var client = await OpenConnectionAsync(contact, ct);
+            if (client is null) return;
+
+            using var window = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            window.CancelAfter(TimeSpan.FromSeconds(20));
+
+            using var channel = await SecureChannel.ConnectAsync(client.GetStream(), _identity, contact.UserId, window.Token);
+            await channel.SendAsync(WireKind.Prefix(WireKind.AvatarOffer, AvatarCodec.Encode(myInfo)), window.Token);
+
+            var ack = await channel.ReceiveAsync(window.Token);
+            if (ack.Length != 2 || ack[0] != WireKind.AvatarAck || ack[1] != 1 || myInfo.IsCleared)
+                return;
+
+            var bytes = _avatars.ReadBytes(myInfo.Sha256);
+            if (bytes is null) return;
+
+            await channel.SendAsync(WireKind.Prefix(WireKind.AvatarData, bytes), window.Token);
+        }
+        catch (Exception)
+        {
+            // Offline or dropped: will retry on next CatchUpAsync.
+        }
+    }
+
+    private async Task HandleAvatarOfferAsync(SecureChannel channel, byte[] body, CancellationToken ct)
+    {
+        if (_avatars is null) return;
+
+        var info = AvatarCodec.Decode(body);
+        if (info is null || info.OwnerId != channel.PeerId || !AvatarSigner.Verify(info))
+        {
+            await channel.SendAsync([WireKind.AvatarAck, 2], ct);
+            return;
+        }
+
+        var existing = _avatars.Get(info.OwnerId);
+        if (existing is not null && (existing.UpdatedAtMs > info.UpdatedAtMs ||
+            (existing.UpdatedAtMs == info.UpdatedAtMs && existing.Sha256 == info.Sha256)))
+        {
+            await channel.SendAsync([WireKind.AvatarAck, 0], ct);
+            return;
+        }
+
+        if (info.IsCleared)
+        {
+            var changed = _avatars.TrySave(info, null);
+            await channel.SendAsync([WireKind.AvatarAck, 0], ct);
+            if (changed) RaiseAvatarChanged(info.OwnerId, null);
+            return;
+        }
+
+        await channel.SendAsync([WireKind.AvatarAck, 1], ct);
+        var dataPayload = await channel.ReceiveAsync(ct);
+        if (dataPayload.Length < 2 || dataPayload[0] != WireKind.AvatarData) return;
+
+        var bytes = dataPayload[1..];
+        if (!AvatarImageProcessor.IsValidAvatarWebp(bytes)) return;
+
+        if (_avatars.TrySave(info, bytes))
+            RaiseAvatarChanged(info.OwnerId, _avatars.GetImagePath(info.OwnerId));
+    }
+
+    private void RaiseAvatarChanged(string userId, string? path)
+    {
+        try { AvatarChanged?.Invoke(userId, path); }
+        catch (Exception) { /* a faulty UI handler must not break sync */ }
     }
 }

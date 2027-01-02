@@ -21,6 +21,7 @@ public sealed class TcpMessageListener : IAsyncDisposable
     // Set by the app for sync reqwests
     public SyncService? Sync { get; set; }
     public FileTransferService? FileTransfers { get; set; }
+    public Func<SecureChannel, byte[], CancellationToken, Task>? OnAvatarOffer { get; set; }
     
     public TcpMessageListener(Identity identity, MessageReceiver receiver, IContactDirectory contacts, int port, IPAddress? bindAddress = null)
     {
@@ -95,6 +96,13 @@ public sealed class TcpMessageListener : IAsyncDisposable
                 return;
             }
 
+            if (payload[0] == WireKind.AvatarOffer)
+            {
+                if (OnAvatarOffer is null) return;
+                await OnAvatarOffer(channel, payload[1..], timeout.Token);
+                return;
+            }
+            
             if (payload[0] != WireKind.Message) return;
             var message = MessageCodec.Decode(payload[1..]);
 

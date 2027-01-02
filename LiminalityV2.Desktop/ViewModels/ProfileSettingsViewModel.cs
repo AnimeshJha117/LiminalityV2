@@ -5,6 +5,8 @@ using LiminalityV2.Desktop.Models;
 using System.Text.Json;
 using System.Linq;
 using Avalonia.Media;
+using LiminalityV2.Network;
+using LiminalityV2.App;
 
 namespace LiminalityV2.Desktop.ViewModels;
 
@@ -34,8 +36,12 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
     
     private ThemeSettings _originalTheme = ThemeSettings.CreateDefault();
     private UiState _originalUiState = UiState.CreateDefault();
+    private NetworkSettings _originalNetworkSettings = new();
     private string _displayNameAtEditStart = "";
 
+    [ObservableProperty] private string _avatarPathDraft = "";
+    private bool _avatarDraftChanged;
+    
     [ObservableProperty]
     private string _saveMessage = "";
 
@@ -60,9 +66,10 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
     public string MyIdRevealTooltip => IsMyIdRevealed ? "Hide ID" : "Show ID";
     public string DisplayedMyId => IsMyIdRevealed ? Main.MyId : MaskedIdText;
     public string ThemeName => string.IsNullOrWhiteSpace(Main.Theme.Name) ? "theme" : Main.Theme.Name;
+    
     public BackgroundFitMode[] FitModes { get; } = Enum.GetValues<BackgroundFitMode>();
     public BubbleAlignment[] AlignmentModes { get; } = Enum.GetValues<BubbleAlignment>();
-
+    public ImageSendMode[] ImageSendModes { get; } = Enum.GetValues<ImageSendMode>();
     public string[] AvailableFontFamilies { get; } = FontManager.Current.SystemFonts
         .Select(font => font.Name)
         .Append("Inter")
@@ -73,14 +80,30 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
     public ProfileSettingsViewModel(MainViewModel main)
     {
         Main = main;
+        AvatarPathDraft = Main.UiState.AvatarPath;
         _originalTheme = Clone(Main.Theme);
         _originalUiState = Clone(Main.UiState);
+        _originalNetworkSettings = Clone(Main.NetworkSettings);
     }
 
     [RelayCommand]
     private void ToggleMyIdReveal() => IsMyIdRevealed = !IsMyIdRevealed;
     
-    public void SetAvatarPath(string path) => Main.UiState.AvatarPath = path;
+    public void SetAvatarPath(string path)
+    {
+        try
+        {
+            AvatarPathDraft = path ?? "";
+            _avatarDraftChanged = true;
+            ProfileMessage = string.IsNullOrWhiteSpace(AvatarPathDraft)
+                ? "Profile picture will be cleared when you save."
+                : "Profile picture will update when you save.";
+        }
+        catch (Exception ex)
+        {
+            ProfileMessage = $"Couldn't update profile picture: {ex.Message}";
+        }
+    }
 
     [RelayCommand]
     private void ClearAvatar() => SetAvatarPath("");
@@ -134,22 +157,49 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
         var name = Main.UiState.DisplayName.Trim();
         if (name.Length is 0 or > 64)
         {
-            ProfileMessage = "Enter a display name (1–64 characters).";
+            SaveMessage = "Enter a display name (1–64 characters)";
             return;
         }
 
         try
         {
+            Main.NetworkSettings.Normalize();
+
+            // Validate first, before persisting any of the drafts.
+            
+            
+            if (!Main.RelayCommandLineOverride && !string.IsNullOrWhiteSpace(Main.NetworkSettings.Relay) && !RelayEndpoint.TryParse(Main.NetworkSettings.Relay, out _))
+            {
+                SaveMessage = "Relay must be empty or use host:port format.";
+                return;
+            }
+            
+            if (_avatarDraftChanged)
+            {
+                if (string.IsNullOrWhiteSpace(AvatarPathDraft))
+                    Main.ClearMyAvatar();
+                else
+                    Main.SetMyAvatar(AvatarPathDraft);
+
+                _avatarDraftChanged = false;
+            }
+
             Main.UiState.DisplayName = name;
             Main.Theme.Normalize();
             Main.UiState.Normalize();
 
+            AvatarPathDraft = Main.UiState.AvatarPath;
             Main.ThemeService?.Save(Main.Theme);
             Main.UiStateService?.Save(Main.UiState);
+            Main.NetworkSettingsService?.Save(Main.NetworkSettings);
 
-            // A later Cancel should restore this newly saved state.
+            // Refresh cancel snapshots only after validation and saves succeeded.
             _originalTheme = Clone(Main.Theme);
             _originalUiState = Clone(Main.UiState);
+            _originalNetworkSettings = Clone(Main.NetworkSettings);
+            AvatarPathDraft = _originalUiState.AvatarPath;
+            _avatarDraftChanged = false;
+
             IsEditingDisplayName = false;
             SaveMessage = "Changes saved.";
         }
@@ -169,6 +219,10 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
         Main.UiState.IsLeftPanelCollapsed = _originalUiState.IsLeftPanelCollapsed;
         Main.UiState.IsRightPanelOpen = _originalUiState.IsRightPanelOpen;
         Main.UiState.NotificationVolumePercent = _originalUiState.NotificationVolumePercent;
+        Main.UiState.ImageSendMode = _originalUiState.ImageSendMode;
+        Main.UiState.MaxImageEdge = _originalUiState.MaxImageEdge;
+        Main.UiState.WebpQuality = _originalUiState.WebpQuality;
+        Main.NetworkSettings = Clone(_originalNetworkSettings);
 
         IsEditingDisplayName = false;
         SaveMessage = "";

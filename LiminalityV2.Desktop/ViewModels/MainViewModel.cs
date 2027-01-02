@@ -100,6 +100,8 @@ public partial class MainViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ContactAddedText))]
     [NotifyPropertyChangedFor(nameof(IsSearchPanelVisible))]
     private Contact? _selectedContact;
+    
+    [ObservableProperty] private string? _selectedContactAvatarPath;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanType))]
@@ -119,6 +121,7 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty] private string _draftText = "";
     [ObservableProperty] private string _sendError = "";
+    [ObservableProperty] private string _attachmentStatus = "";
 
     public ObservableCollection<ChatItem> Messages { get; } = new();
         private const int MessagesPerPage = 100;
@@ -176,6 +179,14 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private bool _isSearching;
     [ObservableProperty] private string _searchStatusText = "";
     [ObservableProperty] private string _searchNotice = "";
+    
+    [ObservableProperty]
+    private NetworkSettings _networkSettings = new();
+
+    public string ActiveRelayAddress { get; }
+    public NetworkSettingsService? NetworkSettingsService { get; }
+    public bool RelayCommandLineOverride { get; }
+    public bool ListenCommandLineOverride { get; }
 
     public MainViewModel()
     {
@@ -186,7 +197,17 @@ public partial class MainViewModel : ViewModelBase
         _isRightPanelOpen = UiState.IsRightPanelOpen;
     }
 
-    public MainViewModel(ChatService chat, string listenInfo, ThemeService? themeService = null, UiStateService? uiStateService = null, INotifier? notifier = null)
+    public MainViewModel(
+        ChatService chat,
+        string listenInfo,
+        string activeRelayAddress,
+        ThemeService? themeService = null,
+        UiStateService? uiStateService = null,
+        INotifier? notifier = null,
+        NetworkSettingsService? networkSettingsService = null,
+        NetworkSettings? networkSettings = null,
+        bool relayCommandLineOverride = false,
+        bool listenCommandLineOverride = false)
     {
         _chat = chat;
         _notifier = notifier;
@@ -194,6 +215,12 @@ public partial class MainViewModel : ViewModelBase
         Status = listenInfo;
         ThemeService = themeService;
         UiStateService = uiStateService;
+        
+        NetworkSettingsService = networkSettingsService;
+        ActiveRelayAddress = activeRelayAddress;
+        NetworkSettings = networkSettings ?? new NetworkSettings();
+        RelayCommandLineOverride = relayCommandLineOverride;
+        ListenCommandLineOverride = listenCommandLineOverride;
 
         Theme = themeService?.Load() ?? ThemeSettings.CreateDefault();
         UiState = uiStateService?.Load() ?? UiState.CreateDefault();
@@ -211,6 +238,10 @@ public partial class MainViewModel : ViewModelBase
         _statusTimer.Start();
 
         RefreshStatuses();
+        
+        chat.AvatarChanged += OnAvatarChanged;
+        if (_chat.GetAvatarPath(MyId) is { } myAvatar)
+            UiState.AvatarPath = myAvatar;
         
         chat.FileTransferChanged += OnFileTransferChanged;
     }
@@ -528,10 +559,19 @@ public partial class MainViewModel : ViewModelBase
     // One list item per contact, reused so its unread count survives list rebuilds.
     private ContactItem ItemFor(Contact contact)
     {
+        var avatarPath = _chat?.GetAvatarPath(contact.UserId);
+
         if (_items.TryGetValue(contact.UserId, out var item))
+        {
             item.Contact = contact; // picks up a rename
+            item.AvatarPath = avatarPath;
+        }
         else
-            _items[contact.UserId] = item = new ContactItem(contact);
+        {
+            item = new ContactItem(contact) { AvatarPath = avatarPath };
+            _items[contact.UserId] = item;
+        }
+
         return item;
     }
 
@@ -589,6 +629,7 @@ public partial class MainViewModel : ViewModelBase
         RenameError = "";
         IsEditingAddress = false;
         AddressError = "";
+        SelectedContactAvatarPath = value is null ? null : _chat?.GetAvatarPath(value.UserId);
         CloseSearch();
         LoadConversation();
     }
@@ -811,18 +852,24 @@ public partial class MainViewModel : ViewModelBase
             item.Status = undelivered.Contains(item.Id) ? "sending…" : "delivered";
     }
     
-    public async Task SendAttachmentAsync(string path)
+    public async Task SendAttachmentAsync(string path, Func<OptimizedImage, Task<ImageSendChoice>>? confirmSmallSavings = null)
     {
         if (_chat is null || SelectedContact is null)
             return;
 
         var contactId = SelectedContact.UserId;
+        var options = new ImageOptions(UiState.ImageSendMode, UiState.MaxImageEdge, UiState.WebpQuality);
+        AttachmentStatus = "";
 
         try
         {
-            var message = await _chat.SendFileAsync(contactId, path);
+            var message = await _chat.SendFileAsync(
+                contactId,
+                path,
+                imageOptions: options,
+                confirmSmallSavings: confirmSmallSavings,
+                onStatus: status => Dispatcher.UIThread.Post(() => AttachmentStatus = status));
 
-            // The user may have changed contacts while the file was importing.
             if (SelectedContact?.UserId == contactId)
             {
                 if (!_isViewingLatest)
@@ -834,8 +881,11 @@ public partial class MainViewModel : ViewModelBase
             RefreshDateMarkers();
             SendError = "";
         }
+        catch (OperationCanceledException)
+        { AttachmentStatus = ""; }
         catch (Exception ex)
         {
+            AttachmentStatus = "";
             SendError = ex.Message;
         }
     }
@@ -1134,5 +1184,38 @@ public partial class MainViewModel : ViewModelBase
             item.IsDateMarkerVisible = previousDate != date;
             previousDate = date;
         }
+    }
+    
+    public void SetMyAvatar(string sourcePath)
+    {
+        if (_chat is null) return;
+        _chat.SetMyAvatar(sourcePath);
+        UiState.AvatarPath = _chat.GetAvatarPath(MyId) ?? "";
+    }
+
+    public void ClearMyAvatar()
+    {
+        if (_chat is null) return;
+        _chat.ClearMyAvatar();
+        UiState.AvatarPath = "";
+    }
+
+    private void OnAvatarChanged(string userId, string? path)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (userId == MyId)
+            {
+                UiState.AvatarPath = path ?? "";
+                UiStateService?.Save(UiState);
+                return;
+            }
+
+            if (_items.TryGetValue(userId, out var item))
+                item.AvatarPath = path;
+
+            if (SelectedContact?.UserId == userId)
+                SelectedContactAvatarPath = path;
+        });
     }
 }

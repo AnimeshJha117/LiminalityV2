@@ -14,6 +14,9 @@ public static class WireKind
     public const byte FileRejected = 0x09;
     public const byte FileChunk = 0x0A;
     public const byte FileComplete = 0x0B;
+    public const byte AvatarOffer = 0x0C;
+    public const byte AvatarAck = 0x0D;
+    public const byte AvatarData = 0x0E;
 
     public static byte[] Prefix(byte kind, byte[] body)
     {

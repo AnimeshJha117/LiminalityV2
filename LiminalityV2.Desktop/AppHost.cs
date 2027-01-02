@@ -11,45 +11,33 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Collections.Generic;
 using LiminalityV2.Network;
-using System.Text.Json;
+using LiminalityV2.Desktop.Models;
+using LiminalityV2.Desktop.Services;
 
 namespace LiminalityV2.Desktop;
 
 public sealed class AppHost : IAsyncDisposable
 {
     private const int DefaultPort = 47100;
-    // Built-in default so a fresh install works without any setup.
-    //Leave empty to run with no relay.
-    private const string DefaultRelay = "";
-
-    // Optional file in the data folder
-    private static string? ReadRelaySetting(string dataDir)
-    {
-        var path = Path.Combine(dataDir, "settings.json");
-        if (!File.Exists(path)) return null;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            return doc.RootElement.TryGetProperty("relay", out var value) ? value.GetString() : null;
-        }
-        catch (Exception)
-        {
-            return null; // a broken settings file must never stop the app from starting
-        }
-    }
-
+    public string ActiveRelayAddress { get; }
+    public NetworkSettings NetworkSettings { get; }
+    public bool RelayCommandLineOverride { get; }
+    public bool ListenCommandLineOverride { get; }
     public ChatService Chat { get; }
     public string ListenInfo { get; }
     public string DataDir { get; }
     public string FilesDir { get; }
 
-    private AppHost(ChatService chat, string listenInfo, string dataDir, string filesDir)
+    private AppHost(ChatService chat, string listenInfo, string dataDir, string filesDir, NetworkSettings networkSettings, string activeRelayAddress, bool relayCommandLineOverride, bool listenCommandLineOverride)
     {
         Chat = chat;
         ListenInfo = listenInfo;
         DataDir = dataDir;
         FilesDir = filesDir;
+        ActiveRelayAddress = activeRelayAddress;
+        NetworkSettings = networkSettings;
+        RelayCommandLineOverride = relayCommandLineOverride;
+        ListenCommandLineOverride = listenCommandLineOverride;
     }
 
     public static AppHost Create(string[] args, Identity identity)
@@ -67,19 +55,35 @@ public sealed class AppHost : IAsyncDisposable
         var contacts = new ContactStore(Path.Combine(dataDir, "contacts.db"));
         contacts.Initialize();
         
-        var listenAny = string.Equals(GetArg(args, "--listen"), "any", StringComparison.OrdinalIgnoreCase);
+        var networkSettings = new NetworkSettingsService(dataDir).Load();
+
+        var relayArgument = GetArg(args, "--relay");
+        var listenArgument = GetArg(args, "--listen");
+
+        var relayCommandLineOverride = relayArgument is not null;
+        var listenCommandLineOverride = listenArgument is not null;
+        var relayArg = relayCommandLineOverride ? relayArgument : networkSettings.Relay;
+        var listenAny = listenCommandLineOverride ? string.Equals(listenArgument, "any", StringComparison.OrdinalIgnoreCase)
+            : networkSettings.ListenOnAllInterfaces;
+
         var bindAddress = listenAny ? IPAddress.Any : IPAddress.Loopback;
-        var relayArg = GetArg(args, "--relay") ?? ReadRelaySetting(dataDir) ?? (DefaultRelay.Length > 0 ? DefaultRelay : null);
+        RelayEndpoint.TryParse(relayArg, out var relay);
+
+        var relayNote = string.IsNullOrWhiteSpace(relayArg) ? "" : relay is null ? " Relay ignored: enter a valid host:port in Network." : $" Relay: {relay}.";
+        var listenNote = listenCommandLineOverride &&
+                         !string.Equals(listenArgument, "any", StringComparison.OrdinalIgnoreCase) &&
+                         !string.Equals(listenArgument, "loopback", StringComparison.OrdinalIgnoreCase) 
+            ? " --listen accepts 'any' or 'loopback'; using loopback." : "";
         
-        RelayEndpoint.TryParse(relayArg, out var relay); // null when missing or invalid
-        
-        var relayNote = relayArg is null ? "" : relay is null ? " Relay ignored: use --relay host:port." : $" Relay: {relay}.";
         var files = new FileStore(locations.FilesDir);
-        var chat = new ChatService(identity, messages, contacts, port, bindAddress: bindAddress, relay: relay, files: files);
+        var avatars = new AvatarStore(Path.Combine(dataDir, "contacts.db"), Path.Combine(locations.FilesDir, "Avatars"));
+        avatars.Initialize();
+        var chat = new ChatService(identity, messages, contacts, port, bindAddress: bindAddress, relay: relay, files: files, imageOptimizer: new SkiaImageOptimizer(), avatars: avatars);
         chat.Start();
         
         var info = listenAny ? $"Listening on port {chat.ListenPort}. Reachable at: {string.Join(", ", GetLanAddresses())}" : $"Listening on port {chat.ListenPort}";
-        return new AppHost(chat, info + relayNote, dataDir, locations.FilesDir);
+        return new AppHost(chat, info + relayNote + listenNote, dataDir, locations.FilesDir, networkSettings,
+            relayArg ?? "", relayCommandLineOverride, listenCommandLineOverride);
     }
 
     private static string? GetArg(string[] args, string name)

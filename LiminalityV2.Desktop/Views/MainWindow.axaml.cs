@@ -15,6 +15,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using LiminalityV2.Core;
+using LiminalityV2.App;
 
 namespace LiminalityV2.Desktop.Views;
 
@@ -204,7 +205,7 @@ public partial class MainWindow : Window
         foreach (var file in files)
         {
             if (file.TryGetLocalPath() is { } path)
-                await vm.SendAttachmentAsync(path);
+                await vm.SendAttachmentAsync(path, ConfirmImageSendAsync);
         }
     }
     
@@ -228,7 +229,7 @@ public partial class MainWindow : Window
         foreach (var file in files.OfType<IStorageFile>())
         {
             if (file.TryGetLocalPath() is { } path)
-                await vm.SendAttachmentAsync(path);
+                await vm.SendAttachmentAsync(path, ConfirmImageSendAsync);
         }
 
         e.Handled = true;
@@ -441,5 +442,52 @@ public partial class MainWindow : Window
         { await vm.ExportAttachmentAsync(item, path); }
         catch (Exception ex)
         { vm.SendError = ex.Message; }
+    }
+    
+    private async Task<ImageSendChoice> ConfirmImageSendAsync(OptimizedImage optimized)
+    {
+        static string Fmt(long bytes) => bytes < 1024 ? $"{bytes} B"
+            : bytes < 1024 * 1024 ? $"{bytes / 1024.0:0.#} KB"
+            : $"{bytes / (1024.0 * 1024.0):0.#} MB";
+
+        var dialog = new Window
+        {
+            Title = "Image optimization",
+            Width = 420,
+            Height = 190,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+
+        var sendOptimized = new Button { Content = "Send stripped WebP" };
+        var sendOriginal = new Button { Content = "Send original" };
+        var cancel = new Button { Content = "Cancel" };
+
+        sendOptimized.Click += (_, _) => dialog.Close(ImageSendChoice.SendOptimized);
+        sendOriginal.Click += (_, _) => dialog.Close(ImageSendChoice.SendOriginal);
+        cancel.Click += (_, _) => dialog.Close(ImageSendChoice.Cancel);
+
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(20),
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = $"{optimized.FileName}\n\nOriginal: {Fmt(optimized.OriginalSize)}\nOptimized (metadata stripped): {Fmt(optimized.NewSize)}\n\nSavings were under 10%. How would you like to send it?",
+                    TextWrapping = TextWrapping.Wrap
+                },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 8,
+                    Children = { cancel, sendOriginal, sendOptimized }
+                }
+            }
+        };
+
+        return await dialog.ShowDialog<ImageSendChoice>(this);
     }
 }
