@@ -52,7 +52,7 @@
     </Window.Styles>
 
     <Border CornerRadius="14"
-            Background="#E620232B"
+            Background="#CC160D24"
             BorderThickness="0"
             ClipToBounds="True">
 
@@ -280,10 +280,6 @@
                             </Grid>
                             
                             <Separator />
-
-                            <TextBlock Text="Appearance"
-                                       FontSize="16"
-                                       FontWeight="Regular" />
 
                             <TextBlock Text="Appearance"
                                        FontSize="16"

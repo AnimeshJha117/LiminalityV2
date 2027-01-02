@@ -28,7 +28,7 @@ public sealed class FormattedMessageTextBlock : TextBlock
 
     private void RebuildInlines()
     {
-        Inlines.Clear();
+        Inlines?.Clear();
 
         var message = Message ?? "";
         if (message.Length == 0)

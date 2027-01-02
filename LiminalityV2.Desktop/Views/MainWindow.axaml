@@ -173,10 +173,10 @@
                                Text="Liminality"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
-                               FontWeight="Regular"
+                               FontWeight="Bold"
                                FontSize="{Binding Theme.TextSizeAdjustment,
                                Converter={StaticResource FontSizeOffsetConverter},
-                               ConverterParameter=14}" />
+                               ConverterParameter=16}" />
 
                     <StackPanel Grid.Column="2"
                                 Orientation="Horizontal"
@@ -446,7 +446,7 @@
 
                             <TextBox Name="SearchBox"
                                      Text="{Binding SearchQuery}"
-                                     Watermark="{Binding SelectedContact.DisplayName, StringFormat='Search {0}'}"
+                                     PlaceholderText="{Binding SelectedContact.DisplayName, StringFormat='Search {0}'}"
                                      Padding="10,6,34,6"
                                      VerticalAlignment="Center">
                                 <TextBox.KeyBindings>
@@ -627,7 +627,7 @@
                                                     <TextBlock
                                                         FontSize="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).Theme.TextSizeAdjustment,
                                                         Converter={StaticResource FontSizeOffsetConverter},
-                                                        ConverterParameter=11}"
+                                                        ConverterParameter=13}"
                                                         FontWeight="SemiBold"
                                                         Opacity="0.75"
                                                         MaxWidth="420"
@@ -797,7 +797,8 @@
                                                                 </Grid>
 
                                                                 <!-- Progress -->
-                                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                                <Grid ColumnDefinitions="Auto,*,Auto"
+                                                                      IsVisible="{Binding IsDownloading}">
                                                                     <ProgressBar Width="140"
                                                                             Value="{Binding TransferPercent}"
                                                                             Maximum="100"
@@ -817,7 +818,8 @@
                                                                 </Grid>
 
                                                                 <!-- Error -->
-                                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                                <Grid ColumnDefinitions="Auto,*,Auto"
+                                                                      IsVisible="{Binding HasTransferError}">
                                                                     <TextBlock Text="{Binding TransferError}"
                                                                                Foreground="OrangeRed"
                                                                                MaxWidth="200"
@@ -1075,7 +1077,7 @@
                                         </Panel>
                                     </Border>
 
-                                    <!-- Contact name, with rename -->
+                                    <!-- Contact name / rename -->
                                     <StackPanel Spacing="6" IsVisible="{Binding IsNotRenaming}">
                                         <TextBlock Text="{Binding SelectedContact.DisplayName}"
                                                    FontSize="{Binding Theme.TextSizeAdjustment,
@@ -1114,8 +1116,19 @@
                                                    ConverterParameter=11}"
                                                    TextWrapping="Wrap" />
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
-                                            <Button Content="Save" Command="{Binding SaveRenameCommand}" />
-                                            <Button Content="Cancel" Command="{Binding CancelRenameCommand}" />
+                                            <Button Classes="iconBtn"
+                                                    Command="{Binding SaveRenameCommand}"
+                                                    ToolTip.Tip="Save">
+                                                <Image Source="{svg:SvgImage /Assets/save.svg}"
+                                                       Width="16" Height="16" />
+                                            </Button>
+
+                                            <Button Classes="iconBtn"
+                                                    Command="{Binding CancelRenameCommand}"
+                                                    ToolTip.Tip="Cancel">
+                                                <Image Source="{svg:SvgImage /Assets/close.svg}"
+                                                       Width="16" Height="16" />
+                                            </Button>
                                         </StackPanel>
                                     </StackPanel>
 
@@ -1455,13 +1468,13 @@
                 </Border>
 
                 <!-- ADD CONTACT -->
-                <Border Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="3"
-                        Background="#E620232B" CornerRadius="12"
+                <Border Grid.Row="1" Grid.RowSpan="2" Grid.Column="1"
+                        Background="Transparent" CornerRadius="12"
                         IsVisible="{Binding IsAddContactOpen}">
                     <Border Width="400"
                             Padding="22"
                             CornerRadius="12"
-                            Background="#CC20232B"
+                            Background="#CC160D24"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center">
                         <StackPanel Spacing="10">
@@ -1499,9 +1512,9 @@
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8"
                                         Margin="0,4,0,0">
-                                <Button Content="Cancel" Command="{Binding CloseAddContactCommand}" />
                                 <Button Content="{Binding ContactDialogActionText}"
                                         Command="{Binding AddContactCommand}" />
+                                <Button Content="Cancel" Command="{Binding CloseAddContactCommand}" />
                             </StackPanel>
 
                         </StackPanel>

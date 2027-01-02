@@ -183,7 +183,7 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private NetworkSettings _networkSettings = new();
 
-    public string ActiveRelayAddress { get; }
+    public string ActiveRelayAddress { get; } = string.Empty;
     public NetworkSettingsService? NetworkSettingsService { get; }
     public bool RelayCommandLineOverride { get; }
     public bool ListenCommandLineOverride { get; }

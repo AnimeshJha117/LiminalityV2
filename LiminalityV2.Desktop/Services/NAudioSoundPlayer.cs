@@ -4,9 +4,11 @@ using System.IO;
 using Avalonia.Platform;
 using LiminalityV2.App;
 using NAudio.Wave;
+using System.Runtime.Versioning;
 
 namespace LiminalityV2.Desktop.Services;
 
+[SupportedOSPlatform("windows")]
 public sealed class NAudioSoundPlayer : ISoundPlayer, IDisposable
 {
     private readonly object _gate = new();

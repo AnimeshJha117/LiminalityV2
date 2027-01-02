@@ -1,6 +1,9 @@
-﻿namespace LiminalityV2.App;
+﻿using System;
 
-public interface ISoundPlayer
+namespace LiminalityV2.App;
+
+public interface ISoundPlayer : IDisposable
 {
+    float Volume { get; set; }
     void PlayNotification();
 }

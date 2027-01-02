@@ -67,7 +67,7 @@ public partial class App : Application
 
         var themeService = new ThemeService(host.DataDir);
         var uiStateService = new UiStateService(host.DataDir);
-        var sound = new NAudioSoundPlayer();
+        ISoundPlayer sound = OperatingSystem.IsWindows() ? new NAudioSoundPlayer() : new NoSoundPlayer();
         MainWindow? main = null;
         var toasts = new ToastNotifier(sound, contactId =>
         {

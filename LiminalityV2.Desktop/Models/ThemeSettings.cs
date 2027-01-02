@@ -23,16 +23,16 @@ public sealed partial class BackgroundSettings : ObservableObject
     [ObservableProperty] private BackgroundFitMode _fitMode = BackgroundFitMode.UniformToFill;
     [ObservableProperty] private double _opacity = 1.0;
     [ObservableProperty] private double _blurRadius = 0.0;
-    [ObservableProperty] private string _scrimColor = "#000000";
-    [ObservableProperty] private double _scrimOpacity = 0.0;
-    [ObservableProperty] private double _leftPanelOpacity = 0.08;
-    [ObservableProperty] private double _rightPanelOpacity = 0.08;
-    [ObservableProperty] private string _leftPanelColor = "#808080";
-    [ObservableProperty] private string _rightPanelColor = "#808080";
-    [ObservableProperty] private string _searchPanelColor = "#EB1B1F27";
-    [ObservableProperty] private double _leftPanelBlurRadius;
-    [ObservableProperty] private double _rightPanelBlurRadius;
-    [ObservableProperty] private double _searchPanelBlurRadius;
+    [ObservableProperty] private string _scrimColor = "#100719";
+    [ObservableProperty] private double _scrimOpacity = 0.15;
+    [ObservableProperty] private double _leftPanelOpacity = 1.00;
+    [ObservableProperty] private double _rightPanelOpacity = 1.00;
+    [ObservableProperty] private string _leftPanelColor = "#00000000";
+    [ObservableProperty] private string _rightPanelColor = "#00000000";
+    [ObservableProperty] private string _searchPanelColor = "#00000000";
+    [ObservableProperty] private double _leftPanelBlurRadius = 6.0;
+    [ObservableProperty] private double _rightPanelBlurRadius = 6.0;
+    [ObservableProperty] private double _searchPanelBlurRadius = 6.0;
 }
 
 public sealed partial class GlowSettings : ObservableObject
@@ -119,17 +119,37 @@ public sealed partial class ThemeSettings : ObservableObject
     [ObservableProperty] private int _schemaVersion = 1;
     [ObservableProperty] private string _name = "Default";
     [ObservableProperty] private string _appFontFamily = "Inter";
-    [ObservableProperty] private string _userNameColor = "#FFFFFFFF";
-    [ObservableProperty] private string _contactNameColor = "#FFFFFFFF";
-    [ObservableProperty] private string _otherTextColor = "#FFFFFFFF";
+    [ObservableProperty] private string _userNameColor = "#F5D9FF";
+    [ObservableProperty] private string _contactNameColor = "#F5D9FF";
+    [ObservableProperty] private string _otherTextColor = "#E6F5F5F7";
     [ObservableProperty] private double _textSizeAdjustment;
     [ObservableProperty] private BackgroundSettings _background = new();
     [ObservableProperty] private TextStyleSettings _senderUsername = new() { FontSize = 12.0, FontWeight = "SemiBold" };
     [ObservableProperty] private TextStyleSettings _receiverUsername = new() { FontSize = 12.0, FontWeight = "SemiBold" };
     [ObservableProperty] private TextStyleSettings _senderMessage = new() { FontSize = 14.0, FontWeight = "Normal" };
     [ObservableProperty] private TextStyleSettings _receiverMessage = new() { FontSize = 14.0, FontWeight = "Normal" };
-    [ObservableProperty] private BubbleStyleSettings _senderBubble = new() { Alignment = BubbleAlignment.Right };
-    [ObservableProperty] private BubbleStyleSettings _receiverBubble = new() { Alignment = BubbleAlignment.Left };
+    [ObservableProperty] private BubbleStyleSettings _senderBubble = new()
+    {
+        Alignment = BubbleAlignment.Right,
+        BackgroundColor = "#160D24",
+        Opacity = 0.75,
+        CornerRadius = 6,
+        BorderColor = "#D946EF",
+        BorderThickness = 1,
+        BackdropBlurRadius = 6
+    };
+
+    [ObservableProperty] private BubbleStyleSettings _receiverBubble = new()
+    {
+        Alignment = BubbleAlignment.Left,
+        BackgroundColor = "#160D24",
+        Opacity = 0.75,
+        CornerRadius = 6,
+        BorderColor = "#D946EF",
+        BorderThickness = 1,
+        BackdropBlurRadius = 6
+    };
+    
     [ObservableProperty] private LayoutSettings _layout = new();
 
     public static ThemeSettings CreateDefault() => new();

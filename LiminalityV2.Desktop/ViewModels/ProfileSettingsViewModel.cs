@@ -117,6 +117,10 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
     private void ResetThemeToDefault()
     {
         Main.Theme = ThemeSettings.CreateDefault();
+
+        if (Main.ThemeService is not null)
+            Main.Theme.Background.ImagePath = Main.ThemeService.DefaultBackgroundPath;
+
         ThemeMessage = "Default theme previewed. Press Save to keep it.";
     }
 
@@ -184,6 +188,10 @@ public sealed partial class ProfileSettingsViewModel : ViewModelBase
                 _avatarDraftChanged = false;
             }
 
+            var backgroundPath = Main.Theme.Background.ImagePath;
+            if (!string.IsNullOrWhiteSpace(backgroundPath) && Main.ThemeService is not null)
+                Main.Theme.Background.ImagePath = Main.ThemeService.StoreBackgroundImage(backgroundPath);
+            
             Main.UiState.DisplayName = name;
             Main.Theme.Normalize();
             Main.UiState.Normalize();
