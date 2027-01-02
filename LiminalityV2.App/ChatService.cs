@@ -784,7 +784,7 @@ public sealed class ChatService : IAsyncDisposable
         foreach (var contact in _contacts.GetAll())
             _ = PushAvatarQuietlyAsync(contact.UserId, _cts.Token);
     }
-
+    
     private async Task PushAvatarQuietlyAsync(string contactId, CancellationToken ct)
     {
         if (_avatars is null) return;
@@ -816,7 +816,7 @@ public sealed class ChatService : IAsyncDisposable
         }
         catch (Exception)
         {
-            // Offline or dropped: will retry on next CatchUpAsync.
+            // Offline or dropped: will retry on next CatchUpAsync / reconnect.
         }
     }
 
@@ -832,8 +832,7 @@ public sealed class ChatService : IAsyncDisposable
         }
 
         var existing = _avatars.Get(info.OwnerId);
-        if (existing is not null && (existing.UpdatedAtMs > info.UpdatedAtMs ||
-            (existing.UpdatedAtMs == info.UpdatedAtMs && existing.Sha256 == info.Sha256)))
+        if (existing is not null && (existing.UpdatedAtMs > info.UpdatedAtMs || (existing.UpdatedAtMs == info.UpdatedAtMs && existing.Sha256 == info.Sha256)))
         {
             await channel.SendAsync([WireKind.AvatarAck, 0], ct);
             return;

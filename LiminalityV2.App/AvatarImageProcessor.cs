@@ -81,7 +81,7 @@ public static class AvatarImageProcessor
             using var codec = SKCodec.Create(stream);
             if (codec is null) return false;
             if (codec.EncodedFormat != SKEncodedImageFormat.Webp) return false;
-            if (codec.FrameCount != 1) return false;
+            if (codec.FrameCount > 1) return false;
 
             var info = codec.Info;
             return info.Width is >= 1 and <= 512 && info.Height is >= 1 and <= 512;
